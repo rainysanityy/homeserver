@@ -48,7 +48,8 @@ if id immich &>/dev/null; then
   fi
 fi
 
-restic backup /etc /root/oscap /root/luks-header "$SVC_HOME_BASE"/*/.config "$DATA_DIR" \\
+restic backup /etc /root/oscap /root/luks-header "$SVC_HOME_BASE"/*/.config \\
+  "$SVC_HOME_BASE"/*/.local/share/containers/storage/secrets "$DATA_DIR" \\
   --exclude "$DATA_DIR/immich/postgres" \\
   --exclude "$DATA_DIR/immich/model-cache" \\
   --exclude "$DATA_DIR/jellyfin/cache"

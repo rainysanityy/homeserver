@@ -22,7 +22,7 @@ SERVICES = [
     ("proxy", "caddy.service", "caddy.container", "Caddy (Reverse Proxy)", None),
     ("jellyfin", "jellyfin.service", "jellyfin.container", "Jellyfin", 8096),
     ("navidrome", "navidrome.service", "navidrome.container", "Navidrome", 4533),
-    ("dash", "homepage.service", "homepage.container", "Dashboard", 3000),
+    ("dash", "homarr.service", "homarr.container", "Dashboard (Homarr)", 7575),
     ("immich", "immich-pod.service", "immich.pod", "Immich", 2283),
     ("hass", "homeassistant.service", "homeassistant.container", "Home Assistant", 8123),
     ("hui", "hardening-ui.service", "hardening-ui.container", "Härtungsübersicht", 8850),

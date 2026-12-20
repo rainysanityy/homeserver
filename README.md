@@ -1,7 +1,7 @@
 # Heimserver mit AlmaLinux 10, gehärtet nach BSI IT-Grundschutz
 
 Skripte zur Einrichtung eines Heimservers mit rootless Podman (Quadlets) für
-Jellyfin, Navidrome, Homepage, Immich und Home Assistant. Die Härtung orientiert sich an den
+Jellyfin, Navidrome, Homarr, Immich und Home Assistant. Die Härtung orientiert sich an den
 Bausteinen SYS.1.1, SYS.1.3 und SYS.1.6.
 
 > **Stand:** Die Skripte sind auf Syntax geprüft (bash -n, shellcheck), aber
@@ -61,7 +61,8 @@ frühestens nach Schritt 5).
 | `47-cockpit.sh` | optional: Cockpit, per Firewall auf das Heimnetz beschränkt, Root-Anmeldung gesperrt, 15 Minuten Leerlauf-Abmeldung |
 | `50-podman-users.sh` | Dienst-Benutzer, Verzeichnisse, SELinux-Kontexte, Linger |
 | `60-caddy.sh` | Reverse Proxy mit eigener Zertifizierungsstelle |
-| `61-jellyfin.sh`, `62-navidrome.sh`, `63-homepage.sh` | je ein Quadlet |
+| `61-jellyfin.sh`, `62-navidrome.sh` | je ein Quadlet |
+| `63-homarr.sh` | Dashboard Homarr; Schlüssel als Secret, ohne Container-Socket; entfernt das frühere Homepage |
 | `64-immich.sh` | Pod mit Server, ML, Valkey, PostgreSQL; Passwort als Secret |
 | `65-homeassistant.sh` | Home Assistant (Container-Variante), Weboberfläche nur auf 127.0.0.1, optional USB-Stick und Geräteerkennung |
 | `67-hardening-ui.sh` | Härtungsübersicht: Weboberfläche im Stil der Admin-Werkbank, Status-Sammler und Aktions-Dienst auf dem Host |
@@ -104,21 +105,20 @@ Abweichung dokumentiert werden.
   SELinux-Schalter `container_use_devices` eingeschaltet; das ist eine
   Abweichung von der Härtung und gehört dokumentiert.
 - Der Name (Standard `haus.home.arpa`) muss wie die anderen auf die Server-IP
-  zeigen. Eine schon vorhandene `services.yaml` des Dashboards wird nicht
-  überschrieben; die Kachel dort von Hand ergänzen.
+  zeigen. Die Kachel im Dashboard legst du in Homarr selbst an.
 
 ## Zugriff über IP und Port
 
 Mit `DIRECT_PORTS="http"` (oder `https`) in `config.env` lauscht Caddy
 zusätzlich auf der Server-IP und reicht an die Dienste weiter; die Firewall
-öffnet die Ports nur für das Heimnetz. Danach `sudo scripts/60-caddy.sh` und
-`sudo scripts/63-homepage.sh` ausführen.
+öffnet die Ports nur für das Heimnetz. Danach `sudo scripts/60-caddy.sh`
+ausführen.
 
 | Dienst | Adresse |
 | --- | --- |
 | Jellyfin | `http://SERVER_IP:8096` |
 | Navidrome | `http://SERVER_IP:4533` |
-| Dashboard | `http://SERVER_IP:3000` |
+| Dashboard (Homarr) | `http://SERVER_IP:7575` |
 | Immich | `http://SERVER_IP:2283` |
 | Home Assistant | `http://SERVER_IP:8123` |
 | Härtungsübersicht | `http://SERVER_IP:8850` |
@@ -126,7 +126,7 @@ zusätzlich auf der Server-IP und reicht an die Dienste weiter; die Firewall
 Ist Tailscale eingerichtet und verbunden, gelten dieselben Ports auch über
 die Tailscale-IP des Servers (`tailscale ip -4`); die Firewall-Zone `tailnet`
 wird dafür geöffnet. Reihenfolge: `sudo ./install.sh tailscale`,
-`sudo tailscale up`, dann die beiden Skripte oben erneut.
+`sudo tailscale up`, dann `sudo scripts/60-caddy.sh` erneut.
 
 `http` funktioniert mit allen Apps, überträgt Passwörter aber unverschlüsselt
 im Heimnetz. `https` nutzt Caddys eigenes Zertifikat; Apps müssen ihm

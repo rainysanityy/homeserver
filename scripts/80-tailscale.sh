@@ -32,6 +32,6 @@ Nächste Schritte von Hand:
   3. Namen auflösen: DNS-Einträge der Dienste auf die Tailscale-IP zeigen lassen
      (tailscale ip -4) oder Split-DNS für $DOMAIN einrichten.
   4. Für Zugriff über IP und Port (DIRECT_PORTS in config.env) nach "tailscale up":
-     sudo scripts/60-caddy.sh && sudo scripts/63-homepage.sh
+     sudo scripts/60-caddy.sh
   5. Die Abweichung in der Anleitung (Abschnitt 13) dokumentieren.
 EOF

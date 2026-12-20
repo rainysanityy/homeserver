@@ -31,7 +31,7 @@ case "${1:-}" in
   cockpit)   run 47-cockpit.sh ;;
   tpm)       run 45-luks-tpm.sh ;;
   media)     run 55-media-ssd.sh "${2:---list}" ;;
-  services)  run 50-podman-users.sh; run 60-caddy.sh; run 61-jellyfin.sh; run 62-navidrome.sh; run 63-homepage.sh ;;
+  services)  run 50-podman-users.sh; run 60-caddy.sh; run 61-jellyfin.sh; run 62-navidrome.sh; run 63-homarr.sh ;;
   immich)    run 64-immich.sh ;;
   homeassistant) run 50-podman-users.sh; run 60-caddy.sh; run 65-homeassistant.sh ;;
   gui)       run 50-podman-users.sh; run 60-caddy.sh; run 67-hardening-ui.sh ;;
