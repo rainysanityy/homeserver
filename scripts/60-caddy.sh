@@ -38,8 +38,10 @@ if [[ "$DIRECT" != "no" ]] && command -v tailscale &>/dev/null; then
 fi
 BIND_IPS="${SERVER_IP:-}${TS_IP:+ $TS_IP}"
 
+HA_INTERNAL_PORT=8124
+
 direct_site() {
-  # direct_site <port>: Caddy lauscht auf SERVER_IP (und Tailscale-IP) und reicht an 127.0.0.1:port weiter
+  # direct_site <port> [ziel]: Caddy lauscht auf SERVER_IP (und Tailscale-IP) und reicht an 127.0.0.1:ziel weiter
   local addr tls=""
   if [[ "$DIRECT" == "https" ]]; then
     addr="https://$SERVER_IP:$1${TS_IP:+, https://$TS_IP:$1}"
@@ -47,7 +49,7 @@ direct_site() {
   else
     addr="http://:$1"
   fi
-  printf '%s {\n\tbind %s\n%s\treverse_proxy 127.0.0.1:%s\n}\n' "$addr" "$BIND_IPS" "$tls" "$1"
+  printf '%s {\n\tbind %s\n%s\treverse_proxy 127.0.0.1:%s\n}\n' "$addr" "$BIND_IPS" "$tls" "${2:-$1}"
 }
 
 log "Caddyfile schreiben ..."
@@ -67,10 +69,13 @@ EOF
   site "${HOST_NAVIDROME:-musik}" 4533
   site "${HOST_HOMEPAGE:-start}" 7575
   site "${HOST_IMMICH:-fotos}" 2283
-  site "${HOST_HOMEASSISTANT:-haus}" 8123
+  site "${HOST_HOMEASSISTANT:-haus}" "$HA_INTERNAL_PORT"
   site "${HOST_HARDENING:-haertung}" 8850
   if [[ "$DIRECT" != "no" ]]; then
-    for p in "${DIRECT_LIST[@]}"; do direct_site "$p"; done
+    for p in "${DIRECT_LIST[@]}"; do
+      # Home Assistant lauscht intern auf einem eigenen Port; nach außen bleibt es 8123
+      if [[ "$p" == 8123 ]]; then direct_site "$p" "$HA_INTERNAL_PORT"; else direct_site "$p"; fi
+    done
   fi
 } | write_as proxy "$DATA_DIR/caddy/Caddyfile" 640
 

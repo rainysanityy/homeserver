@@ -12,10 +12,12 @@ case "${1:-}" in
   navidrome)     user=navidrome; unit=navidrome.service;      port=4533; pat='navidrome' ;;
   homarr)        user=dash;      unit=homarr.service;         port=7575; pat='homarr' ;;
   immich)        user=immich;    unit=immich-pod.service;     port=2283; pat='immich' ;;
-  homeassistant) user=hass;      unit=homeassistant.service;  port=8123; pat='homeassistant' ;;
+  homeassistant) user=hass;      unit=homeassistant.service;  port=8123; lport=8124; pat='homeassistant' ;;
   gui)           user=hui;       unit=hardening-ui.service;   port=8850; pat='hardening-ui' ;;
   *) sed -n '2,4p' "$0"; exit 1 ;;
 esac
+
+lport="${lport:-$port}"
 
 section() { printf '\n===== %s =====\n' "$*"; }
 
@@ -52,12 +54,17 @@ ausearch -m avc -ts recent 2>/dev/null | grep -E 'denied' | tail -n 10 || echo "
 
 section "Erreichbarkeit"
 echo "lauscht auf Port $port:"
-ss -tlnp 2>/dev/null | grep -E ":$port\s" || echo "  nichts"
-for url in "http://127.0.0.1:$port" "http://${SERVER_IP:-127.0.0.1}:$port"; do
+ss -tlnp 2>/dev/null | grep -E ":($port|$lport)\s" || echo "  nichts"
+for url in "http://127.0.0.1:$lport" "http://${SERVER_IP:-127.0.0.1}:$port"; do
   [[ "$port" == "8443" ]] && continue
   printf '%s -> ' "$url"
   curl -s -o /dev/null -w '%{http_code}\n' --max-time 5 "$url" 2>/dev/null || echo "keine Verbindung"
 done
+
+if [[ "$user" == "hass" ]]; then
+  section "Fehler aus dem Protokoll von Home Assistant"
+  grep -E 'ERROR|CRITICAL' "$DATA_DIR/homeassistant/home-assistant.log" 2>/dev/null | tail -n 15 || echo "keine"
+fi
 
 section "Datenverzeichnis"
 case "$user" in

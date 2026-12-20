@@ -18,9 +18,10 @@ if [[ ! -f "$CONF/configuration.yaml" ]]; then
 # Loads default set of integrations. Do not remove.
 default_config:
 
-# Weboberfläche nur lokal; Zugriff ausschließlich über den Reverse Proxy
+# Interner Port; nach außen reicht Caddy Port 8123 und den Namen weiter.
+# Die Firewall lässt den internen Port nicht durch.
 http:
-  server_host: 127.0.0.1
+  server_port: 8124
   use_x_forwarded_for: true
   trusted_proxies:
     - 127.0.0.1
@@ -38,12 +39,17 @@ EOF
   : | write_as hass "$CONF/scenes.yaml" 640
   install -d -o hass -g hass -m 750 "$CONF/themes"
   log "Grundkonfiguration angelegt: $CONF/configuration.yaml"
+elif grep -q '^  server_host: 127.0.0.1$' "$CONF/configuration.yaml"; then
+  # Frühere Fassung dieses Skripts: Home Assistant beachtet server_host nicht mehr und lauscht
+  # auf allen Adressen. Das kollidiert auf Port 8123 mit Caddy, deshalb ein eigener interner Port.
+  sed -i 's/^  server_host: 127.0.0.1$/  server_port: 8124/' "$CONF/configuration.yaml"
+  log "Konfiguration angepasst: Home Assistant lauscht intern auf Port 8124."
 elif ! grep -q 'trusted_proxies' "$CONF/configuration.yaml"; then
   warn "In $CONF/configuration.yaml fehlt der http-Abschnitt für den Proxy."
   warn "Ohne ihn antwortet Home Assistant mit '400 Bad Request'. Ergänzen:"
   cat >&2 <<'EOF'
 http:
-  server_host: 127.0.0.1
+  server_port: 8124
   use_x_forwarded_for: true
   trusted_proxies:
     - 127.0.0.1
@@ -98,7 +104,26 @@ TimeoutStartSec=900
 WantedBy=default.target
 EOF
 
+if ! grep -q '^  server_port: 8124$' "$CONF/configuration.yaml"; then
+  warn "In $CONF/configuration.yaml fehlt unter http: die Zeile 'server_port: 8124'."
+  warn "Ohne sie kollidiert Home Assistant auf Port 8123 mit Caddy und die Oberfläche startet nicht."
+fi
+
 start_unit hass homeassistant.service
+
+log "Warte auf Home Assistant (bis zu 4 Minuten, der erste Start dauert) ..."
+ok=no
+for _ in $(seq 1 48); do
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:8124/ 2>/dev/null || true)"
+  if [[ "$code" =~ ^(200|302|401)$ ]]; then ok=yes; break; fi
+  sleep 5
+done
+if [[ "$ok" != "yes" ]]; then
+  warn "Home Assistant antwortet noch nicht. Letzte Fehler aus seinem Protokoll:"
+  grep -E 'ERROR|CRITICAL' "$CONF/home-assistant.log" 2>/dev/null | tail -n 12 || true
+  die "Start nicht bestätigt. Mehr: sudo ./install.sh diagnose homeassistant"
+fi
+log "Home Assistant antwortet."
 warn "Sofort das Besitzer-Konto anlegen: https://$fqdn"
 log "In den Benutzereinstellungen die Zwei-Faktor-Anmeldung (TOTP) einschalten."
 log "Updates: Home Assistant hat monatlich Änderungen; für kontrollierte Sprünge HOMEASSISTANT_IMAGE auf eine feste Version setzen."

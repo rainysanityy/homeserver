@@ -98,7 +98,9 @@ Abweichung dokumentiert werden.
 - Es läuft die Container-Variante: ohne Supervisor und ohne Add-on-Store.
   Zusatzdienste (Mosquitto, Zigbee2MQTT) wären eigene Container.
 - Der Container nutzt das Host-Netz, damit er Geräte im Heimnetz erreicht.
-  Die Weboberfläche lauscht trotzdem nur auf 127.0.0.1:8123.
+  Home Assistant lauscht dabei auf allen Adressen (die frühere Einstellung
+  `server_host` wirkt nicht mehr), intern auf Port 8124. Die Firewall lässt
+  diesen Port nicht durch; nach außen reicht Caddy Port 8123 und den Namen weiter.
 - `HA_DISCOVERY="yes"` erlaubt mDNS und SSDP aus dem Heimnetz in der Firewall,
   damit Geräte automatisch gefunden werden.
 - `HA_USB_DEVICE` reicht einen Zigbee- oder Z-Wave-Stick durch. Dafür wird der
