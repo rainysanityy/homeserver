@@ -37,7 +37,7 @@ Image=${HOMEPAGE_IMAGE:-ghcr.io/gethomepage/homepage:latest}
 AutoUpdate=registry
 PublishPort=127.0.0.1:3000:3000
 Volume=$DATA_DIR/homepage:/app/config:Z
-Environment=HOMEPAGE_ALLOWED_HOSTS=$fqdn
+Environment=HOMEPAGE_ALLOWED_HOSTS=$fqdn,${SERVER_IP:-127.0.0.1}:3000
 NoNewPrivileges=true
 
 [Service]

@@ -106,6 +106,25 @@ Abweichung dokumentiert werden.
   zeigen. Eine schon vorhandene `services.yaml` des Dashboards wird nicht
   überschrieben; die Kachel dort von Hand ergänzen.
 
+## Zugriff über IP und Port
+
+Mit `DIRECT_PORTS="http"` (oder `https`) in `config.env` lauscht Caddy
+zusätzlich auf der Server-IP und reicht an die Dienste weiter; die Firewall
+öffnet die Ports nur für das Heimnetz. Danach `sudo scripts/60-caddy.sh` und
+`sudo scripts/63-homepage.sh` ausführen.
+
+| Dienst | Adresse |
+| --- | --- |
+| Jellyfin | `http://SERVER_IP:8096` |
+| Navidrome | `http://SERVER_IP:4533` |
+| Dashboard | `http://SERVER_IP:3000` |
+| Immich | `http://SERVER_IP:2283` |
+| Home Assistant | `http://SERVER_IP:8123` |
+
+`http` funktioniert mit allen Apps, überträgt Passwörter aber unverschlüsselt
+im Heimnetz. `https` nutzt Caddys eigenes Zertifikat; Apps müssen ihm
+vertrauen oder selbst signierte Zertifikate zulassen.
+
 ## Sicherheitsnetze
 
 - `20-ssh-hardening.sh` nimmt die Änderung zurück, wenn `sshd -t` fehlschlägt.
