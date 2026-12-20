@@ -41,7 +41,7 @@ mk() { install -d -o "$1" -g "$1" -m 750 "${@:2}"; }
 mk proxy     "$DATA_DIR/caddy" "$DATA_DIR/caddy/data" "$DATA_DIR/caddy/config"
 mk jellyfin  "$DATA_DIR/jellyfin" "$DATA_DIR/jellyfin/config" "$DATA_DIR/jellyfin/cache"
 mk navidrome "$DATA_DIR/navidrome"
-mk dash      "$DATA_DIR/homepage"
+mk dash      "$DATA_DIR/homarr"
 mk hass      "$DATA_DIR/homeassistant"
 mk immich    "$DATA_DIR/immich" "$DATA_DIR/immich/library" "$DATA_DIR/immich/postgres" "$DATA_DIR/immich/model-cache"
 install -d -o root -g media -m 2770 "$MEDIA_DIR" "$MEDIA_DIR/filme" "$MEDIA_DIR/serien" "$MEDIA_DIR/musik"
