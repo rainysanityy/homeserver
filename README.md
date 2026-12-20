@@ -64,6 +64,7 @@ frühestens nach Schritt 5).
 | `61-jellyfin.sh`, `62-navidrome.sh`, `63-homepage.sh` | je ein Quadlet |
 | `64-immich.sh` | Pod mit Server, ML, Valkey, PostgreSQL; Passwort als Secret |
 | `65-homeassistant.sh` | Home Assistant (Container-Variante), Weboberfläche nur auf 127.0.0.1, optional USB-Stick und Geräteerkennung |
+| `67-hardening-ui.sh` | Härtungsübersicht: Weboberfläche im Stil der Admin-Werkbank, Status-Sammler und Aktions-Dienst auf dem Host |
 | `70-backup.sh` | restic, täglicher Timer, Datenbank-Dump |
 | `80-tailscale.sh` | optional, eigene Firewall-Zone nur für HTTPS |
 | `90-check.sh` | Statusübersicht |
@@ -120,6 +121,7 @@ zusätzlich auf der Server-IP und reicht an die Dienste weiter; die Firewall
 | Dashboard | `http://SERVER_IP:3000` |
 | Immich | `http://SERVER_IP:2283` |
 | Home Assistant | `http://SERVER_IP:8123` |
+| Härtungsübersicht | `http://SERVER_IP:8850` |
 
 Ist Tailscale eingerichtet und verbunden, gelten dieselben Ports auch über
 die Tailscale-IP des Servers (`tailscale ip -4`); die Firewall-Zone `tailnet`
@@ -129,6 +131,28 @@ wird dafür geöffnet. Reihenfolge: `sudo ./install.sh tailscale`,
 `http` funktioniert mit allen Apps, überträgt Passwörter aber unverschlüsselt
 im Heimnetz. `https` nutzt Caddys eigenes Zertifikat; Apps müssen ihm
 vertrauen oder selbst signierte Zertifikate zulassen.
+
+## Härtungsübersicht (Weboberfläche)
+
+`sudo ./install.sh gui` richtet eine Oberfläche im Stil der Admin-Werkbank
+ein (Name `haertung.home.arpa`, Port 8850): Prüfungen nach BSI mit Bezug,
+Begründung und Behebung, das OpenSCAP-Ergebnis, die Dienste und das Backup.
+
+- **Trennung der Rechte:** Ein root-Dienst sammelt alle 10 Minuten den Status
+  (nur lesend) in ein root-eigenes Verzeichnis. Der Container läuft rootless,
+  mit schreibgeschütztem Dateisystem und ohne Capabilities, liest nur diese
+  Datei und führt selbst keine Befehle aus.
+- **Aktionen:** Vier fest vorgegebene Aufgaben (Status neu einlesen,
+  OpenSCAP-Messung, AIDE-Prüfung, Backup). Die Oberfläche legt dafür eine
+  leere Datei ab; ein root-Dienst wertet nur den Dateinamen gegen eine feste
+  Liste aus. Änderungen an der Härtung lassen sich dort nicht auslösen.
+- **Anmeldung:** ein Kennwort (PBKDF2-Hash), Sperre nach 5 Fehlversuchen,
+  Abmeldung nach 30 Minuten Leerlauf. Kennwort ändern:
+  `sudo scripts/67-hardening-ui.sh --password`.
+- **Akzeptierte Abweichungen:** Kennungen in `/etc/heimserver-hui.conf` bei
+  `ACCEPTED` eintragen, z. B. `ACCEPTED="luks cockpit direct-http"`.
+- Nach einem `git pull` übernimmt `sudo scripts/67-hardening-ui.sh` die neue
+  Version der Oberfläche.
 
 ## Sicherheitsnetze
 

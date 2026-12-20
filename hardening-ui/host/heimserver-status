@@ -1,0 +1,510 @@
+#!/usr/bin/env python3
+"""Sammelt den Härtungs- und Betriebsstatus des Heimservers als JSON.
+
+Läuft als root auf dem Host (systemd-Timer) und schreibt status.json in ein
+root-eigenes Verzeichnis, das die Weboberfläche nur lesen kann.
+Ändert nichts am System.
+"""
+import grp
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+CONF = os.environ.get("HUI_CONF", "/etc/heimserver-hui.conf")
+
+SERVICES = [
+    # Benutzer, Unit, Quadlet-Datei, Name, Port
+    ("proxy", "caddy.service", "caddy.container", "Caddy (Reverse Proxy)", None),
+    ("jellyfin", "jellyfin.service", "jellyfin.container", "Jellyfin", 8096),
+    ("navidrome", "navidrome.service", "navidrome.container", "Navidrome", 4533),
+    ("dash", "homepage.service", "homepage.container", "Dashboard", 3000),
+    ("immich", "immich-pod.service", "immich.pod", "Immich", 2283),
+    ("hass", "homeassistant.service", "homeassistant.container", "Home Assistant", 8123),
+    ("hui", "hardening-ui.service", "hardening-ui.container", "Härtungsübersicht", 8850),
+]
+
+
+def read_conf():
+    conf = {}
+    try:
+        with open(CONF, encoding="utf-8") as fh:
+            for line in fh:
+                m = re.match(r'\s*([A-Z_]+)="?(.*?)"?\s*$', line)
+                if m and not line.lstrip().startswith("#"):
+                    conf[m.group(1)] = m.group(2)
+    except OSError:
+        pass
+    return conf
+
+
+def run(cmd, timeout=60):
+    """Befehl ausführen -> (Rückgabewert, Ausgabe). Fehlt das Programm: (127, '')."""
+    try:
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           timeout=timeout, text=True, cwd="/", errors="replace")
+        return p.returncode, p.stdout.strip()
+    except FileNotFoundError:
+        return 127, ""
+    except subprocess.TimeoutExpired:
+        return 124, "Zeitüberschreitung"
+
+
+class Report:
+    def __init__(self, accepted):
+        self.checks = []
+        self.accepted = accepted
+
+    def add(self, section, cid, title, state, detail="", ref="", why="", fix=""):
+        """state: True/False oder 'ok' | 'fail' | 'warn' | 'info'."""
+        if state is True:
+            state = "ok"
+        elif state is False:
+            state = "fail"
+        if state in ("fail", "warn") and cid in self.accepted:
+            state = "accepted"
+        self.checks.append({"section": section, "id": cid, "title": title, "state": state,
+                            "detail": detail, "ref": ref, "why": why, "fix": fix})
+
+
+def unit_active(unit):
+    return run(["systemctl", "is-active", unit])[1] == "active"
+
+
+def unit_enabled(unit):
+    return run(["systemctl", "is-enabled", unit])[1] in ("enabled", "static", "enabled-runtime")
+
+
+def on_luks(path):
+    rc, src = run(["findmnt", "-no", "SOURCE", "--target", path])
+    if rc != 0 or not src:
+        return None
+    rc, types = run(["lsblk", "-rsno", "TYPE", src.split("[")[0]])
+    return rc == 0 and "crypt" in types.split()
+
+
+def check_system(r, conf):
+    s = "System"
+    osr = {}
+    try:
+        with open("/etc/os-release", encoding="utf-8") as fh:
+            for line in fh:
+                k, _, v = line.strip().partition("=")
+                osr[k] = v.strip('"')
+    except OSError:
+        pass
+    r.add(s, "os", "Betriebssystem", "info", osr.get("PRETTY_NAME", "unbekannt"), "SYS.1.3, OPS.1.1.3",
+          "Nur Versionen mit Herstellerunterstützung bekommen Sicherheitsupdates.",
+          "Support-Ende der Version prüfen (AlmaLinux 10: Sicherheitsupdates bis 31.05.2035).")
+
+    rc, out = run(["getenforce"])
+    r.add(s, "selinux", "SELinux im Modus Enforcing", out == "Enforcing", out or "nicht ermittelbar", "SYS.1.3.A10",
+          "SELinux begrenzt, was ein übernommener Dienst oder Container auf dem System tun kann.",
+          "sudo setenforce 1 und in /etc/selinux/config SELINUX=enforcing setzen.")
+
+    sb = None
+    try:
+        with open("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c", "rb") as fh:
+            data = fh.read()
+            sb = len(data) >= 5 and data[4] == 1
+    except OSError:
+        pass
+    r.add(s, "secureboot", "Secure Boot aktiv", bool(sb), "aktiv" if sb else "aus oder nicht ermittelbar", "SYS.1.1.A1",
+          "Secure Boot verhindert, dass ein manipulierter Bootloader oder Kernel startet.",
+          "Im UEFI einschalten.")
+
+    luks = on_luks("/")
+    r.add(s, "luks", "Systemplatte verschlüsselt (LUKS)", bool(luks),
+          "verschlüsselt" if luks else "nicht verschlüsselt", "SYS.1.1.A34",
+          "Ohne Verschlüsselung liest jeder, der die Platte ausbaut, alle Daten und Zugangsdaten.",
+          "Nur bei der Installation sauber einzurichten (Haken „Encrypt my data“). Wer bewusst verzichtet, trägt die Prüfung als akzeptiert ein.")
+
+    rc, out = run(["update-crypto-policies", "--show"])
+    if rc == 0:
+        r.add(s, "crypto", "Systemweite Krypto-Richtlinie", "ok" if out not in ("LEGACY",) else "fail", out,
+              "TR-02102, SYS.1.3.A8", "Legt fest, welche Algorithmen TLS, SSH und Kerberos systemweit verwenden.",
+              "sudo update-crypto-policies --set DEFAULT (oder BSI, falls vorhanden).")
+
+    rc, out = run(["dnf", "needs-restarting", "-r"], timeout=120)
+    if rc in (0, 1):
+        r.add(s, "reboot", "Kein Neustart offen", rc == 0, "kein Neustart nötig" if rc == 0 else "Neustart nötig",
+              "OPS.1.1.3", "Neuer Kernel und neue Bibliotheken wirken erst nach dem Neustart.", "sudo reboot")
+
+    rc, out = run(["dnf", "-q", "updateinfo", "list", "--security"], timeout=180)
+    if rc == 0:
+        n = len([ln for ln in out.splitlines() if ln.strip()])
+        r.add(s, "secupdates", "Keine offenen Sicherheitsupdates", n == 0,
+              "keine offen" if n == 0 else f"{n} offen", "OPS.1.1.3",
+              "Bekannte Lücken werden aktiv ausgenutzt, sobald ein Update veröffentlicht ist.",
+              "sudo dnf upgrade --security")
+
+    timer = "dnf-automatic.timer"
+    r.add(s, "autoupdate", "Automatische Sicherheitsupdates", unit_active(timer),
+          "Timer aktiv" if unit_active(timer) else "Timer nicht aktiv", "OPS.1.1.3, SYS.1.3.A6",
+          "Sicherheitsupdates werden eingespielt, auch wenn niemand daran denkt.",
+          "sudo ./install.sh extra")
+
+    for path, cid in (("/", "disk-root"), ("/var", "disk-var"), ("/var/log", "disk-varlog"),
+                      ("/srv", "disk-srv"), (conf.get("MEDIA_DIR", "/srv/media"), "disk-media")):
+        try:
+            du = shutil.disk_usage(path)
+        except OSError:
+            continue
+        pct = round(du.used * 100 / du.total) if du.total else 0
+        state = "ok" if pct < 80 else ("warn" if pct < 92 else "fail")
+        r.add("Speicher", cid, f"Freier Platz auf {path}", state,
+              f"{pct} % belegt, {du.free / 2**30:.1f} GB frei", "SYS.1.1.A12",
+              "Volle Dateisysteme lassen Updates, Protokollierung und Dienste ausfallen.",
+              "Platz schaffen: sudo dnf clean all, alte Protokolle und Images prüfen.")
+
+    media = conf.get("MEDIA_DIR", "/srv/media")
+    if os.path.ismount(media):
+        enc = on_luks(media)
+        r.add("Speicher", "media-luks", "Medien-SSD eingehängt und verschlüsselt", bool(enc),
+              "eingehängt, verschlüsselt" if enc else "eingehängt, nicht verschlüsselt", "SYS.1.1.A34",
+              "Die externe SSD lässt sich leicht mitnehmen; verschlüsselt ist sie dann wertlos.",
+              "sudo ./install.sh media /dev/sdX (löscht die SSD)")
+    elif os.path.exists("/etc/crypttab") and "media" in open("/etc/crypttab", encoding="utf-8").read():
+        r.add("Speicher", "media-luks", "Medien-SSD eingehängt und verschlüsselt", False, "nicht eingehängt",
+              "SYS.1.1.A34", "Ohne die SSD sehen Jellyfin und Navidrome keine Medien.",
+              "SSD anschließen, dann sudo systemctl start systemd-cryptsetup@media && sudo mount " + media)
+
+
+def check_ssh(r):
+    s = "SSH"
+    rc, out = run(["sshd", "-T"])
+    if rc != 0:
+        r.add(s, "sshd-t", "SSH-Konfiguration lesbar", False, out[:200], "SYS.1.3.A8",
+              "Die wirksame SSH-Konfiguration ist nur mit sshd -T vollständig.", "sudo sshd -t")
+        return
+    cfg = {}
+    for line in out.splitlines():
+        k, _, v = line.partition(" ")
+        cfg.setdefault(k.lower(), v.strip())
+
+    def want(cid, key, value, title, why):
+        got = cfg.get(key, "")
+        r.add(s, cid, title, got == value, f"{key} {got}", "SYS.1.3.A8", why,
+              f"In /etc/ssh/sshd_config.d/10-hardening.conf „{key} {value}“ setzen, sudo sshd -t, sudo systemctl reload sshd.")
+
+    want("ssh-root", "permitrootlogin", "no", "Root-Anmeldung gesperrt",
+         "Direkte root-Anmeldung ist das häufigste Ziel von Passwort-Angriffen.")
+    want("ssh-password", "passwordauthentication", "no", "Kennwort-Anmeldung aus",
+         "Nur Schlüssel-Anmeldung schützt vor Passwort-Raten.")
+    want("ssh-kbd", "kbdinteractiveauthentication", "no", "Keyboard-Interactive aus",
+         "Ein zweiter Weg zur Passwort-Anmeldung über PAM.")
+    want("ssh-empty", "permitemptypasswords", "no", "Leere Kennwörter verboten",
+         "Konten ohne Kennwort dürfen sich nie anmelden können.")
+    want("ssh-x11", "x11forwarding", "no", "X11-Weiterleitung aus",
+         "Server brauchen keine grafische Weiterleitung.")
+    try:
+        tries = int(cfg.get("maxauthtries", "6"))
+    except ValueError:
+        tries = 6
+    r.add(s, "ssh-tries", "MaxAuthTries höchstens 4", tries <= 4, f"maxauthtries {tries}", "SYS.1.3.A8",
+          "Begrenzt die Anmeldeversuche je Verbindung.", "MaxAuthTries 3 setzen.")
+    allow = cfg.get("allowusers", "") or cfg.get("allowgroups", "")
+    r.add(s, "ssh-allow", "Anmeldung auf Benutzer oder Gruppen beschränkt", bool(allow),
+          allow or "keine Beschränkung", "SYS.1.3.A8, ORP.4",
+          "Nur ausdrücklich berechtigte Konten dürfen sich per SSH anmelden.", "AllowUsers <admin> setzen.")
+
+
+def check_network(r):
+    s = "Netz und Firewall"
+    active = unit_active("firewalld")
+    r.add(s, "firewalld", "Paketfilter aktiv", active, "firewalld läuft" if active else "firewalld läuft nicht",
+          "SYS.1.1.A19", "Ohne Paketfilter sind alle lauschenden Dienste aus dem Netz erreichbar.",
+          "sudo systemctl enable --now firewalld")
+    if active:
+        rc, services = run(["firewall-cmd", "--zone=public", "--list-services"])
+        rc2, rich = run(["firewall-cmd", "--zone=public", "--list-rich-rules"])
+        open_ssh = "ssh" in services.split()
+        r.add(s, "fw-ssh", "SSH nur aus dem Heimnetz", not open_ssh,
+              "über Regel auf das Heimnetz begrenzt" if not open_ssh else "für alle Quellen offen",
+              "SYS.1.1.A19, SYS.1.3.A8", "SSH soll nur aus dem eigenen Netz erreichbar sein.",
+              "sudo ./install.sh extra")
+        r.add(s, "fw-services", "Freigegebene Dienste", "info", services or "keine", "SYS.1.1.A19",
+              "Für alle Quellen geöffnete Dienste der Zone public.", "")
+        if rich:
+            r.add(s, "fw-rich", "Regeln für einzelne Netze", "info", rich.replace("\n", " · "), "SYS.1.1.A19",
+                  "Freigaben, die nur für bestimmte Quellnetze gelten.", "")
+    rc, out = run(["ss", "-H", "-tlnp"])
+    ext = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 4:
+            continue
+        addr, _, port = parts[3].rpartition(":")
+        if addr.startswith("127.") or addr in ("[::1]",):
+            continue
+        proc = re.search(r'\("([^"]+)"', line)
+        ext.append(f"{addr}:{port} ({proc.group(1) if proc else '?'})")
+    r.add(s, "listeners", "Dienste, die nicht nur lokal lauschen", "info", " · ".join(sorted(set(ext))) or "keine",
+          "SYS.1.1.A6", "Jeder von außen erreichbare Dienst ist Angriffsfläche; die Firewall entscheidet, was durchkommt.",
+          "Nicht benötigte Dienste abschalten: sudo systemctl disable --now <dienst>")
+    try:
+        caddyfile = open(os.path.join(CONFIG.get("DATA_DIR", "/srv/data"), "caddy", "Caddyfile"), encoding="utf-8").read()
+        if re.search(r"^http://:\d+", caddyfile, re.M):
+            r.add(s, "direct-http", "Dienste nur verschlüsselt erreichbar", "warn",
+                  "direkter Zugriff über IP und Port per http ist eingeschaltet", "SYS.1.1, NET.3.2",
+                  "Kennwörter und Inhalte gehen im Heimnetz unverschlüsselt über die Leitung.",
+                  'DIRECT_PORTS="https" oder "no" in config.env, dann sudo scripts/60-caddy.sh')
+    except OSError:
+        pass
+    if unit_enabled("cockpit.socket"):
+        r.add(s, "cockpit", "Keine zusätzliche Web-Verwaltung", "warn", "Cockpit ist eingeschaltet (Port 9090)",
+              "SYS.1.1.A6", "Ein weiterer Dienst mit Verwaltungsrechten vergrößert die Angriffsfläche.",
+              "sudo systemctl disable --now cockpit.socket und COCKPIT_ENABLE=\"no\"")
+
+
+def check_kernel(r):
+    s = "Kernel-Parameter"
+    wanted = [("net.ipv4.conf.all.rp_filter", ("1", "2")), ("net.ipv4.conf.all.accept_redirects", ("0",)),
+              ("net.ipv4.conf.all.send_redirects", ("0",)), ("net.ipv4.conf.all.accept_source_route", ("0",)),
+              ("net.ipv4.tcp_syncookies", ("1",)), ("kernel.kptr_restrict", ("1", "2")),
+              ("kernel.dmesg_restrict", ("1",)), ("kernel.yama.ptrace_scope", ("1", "2", "3")),
+              ("fs.suid_dumpable", ("0",))]
+    for key, good in wanted:
+        try:
+            with open("/proc/sys/" + key.replace(".", "/"), encoding="utf-8") as fh:
+                val = fh.read().strip()
+        except OSError:
+            continue
+        r.add(s, "sysctl:" + key, f"{key} = {good[0]}", val in good, f"aktuell {val}", "SYS.1.3.A10, NET.3.2",
+              "Schutz gegen Spoofing, Umleitungen, SYN-Flut und das Ausspähen von Kernel-Adressen.",
+              f'echo "{key} = {good[0]}" | sudo tee -a /etc/sysctl.d/90-heimserver-hardening.conf && sudo sysctl --system')
+    try:
+        with open("/proc/sys/user/max_user_namespaces", encoding="utf-8") as fh:
+            val = int(fh.read().strip())
+        r.add(s, "userns", "User-Namespaces verfügbar (rootless Podman)", val > 0, f"aktuell {val}", "SYS.1.6.A17",
+              "Rootless Container brauchen User-Namespaces; ohne sie startet kein Dienst.",
+              "Den Wert user.max_user_namespaces = 0 aus /etc/sysctl.d/ entfernen.")
+    except (OSError, ValueError):
+        pass
+
+
+def check_logging(r):
+    s = "Protokollierung und Integrität"
+    a = unit_active("auditd")
+    r.add(s, "auditd", "auditd läuft", a, "aktiv" if a else "nicht aktiv", "SYS.1.1.A10, OPS.1.1.5",
+          "auditd protokolliert Anmeldungen, Rechteänderungen und sudo manipulationsarm.",
+          "sudo systemctl enable --now auditd")
+    rc, out = run(["auditctl", "-l"])
+    n = len([ln for ln in out.splitlines() if ln.startswith("-")]) if rc == 0 else 0
+    r.add(s, "audit-rules", "Audit-Regeln geladen", n > 0, f"{n} Regeln", "SYS.1.1.A10",
+          "Ohne Regeln zeichnet auditd kaum etwas auf.", "sudo ./install.sh harden (BSI-Profil setzt die Regeln)")
+    j = os.path.isdir("/var/log/journal")
+    r.add(s, "journal", "Journal bleibt nach Neustart erhalten", j, "dauerhaft" if j else "nur im Arbeitsspeicher",
+          "OPS.1.1.5", "Ohne dauerhaftes Journal gehen Protokolle beim Neustart verloren.", "sudo ./install.sh extra")
+    c = unit_active("chronyd")
+    r.add(s, "time", "Zeitsynchronisation läuft", c, "chronyd aktiv" if c else "chronyd nicht aktiv", "SYS.1.1.A10",
+          "Protokolle sind nur mit richtiger Uhrzeit auswertbar; Zertifikate brauchen sie ebenfalls.",
+          "sudo systemctl enable --now chronyd")
+    db = os.path.exists("/var/lib/aide/aide.db.gz")
+    r.add(s, "aide-db", "AIDE-Datenbank vorhanden", db, "vorhanden" if db else "fehlt", "SYS.1.1, OPS.1.1.5",
+          "AIDE erkennt veränderte Systemdateien.", "sudo ./install.sh extra")
+    t = unit_active("aide-check.timer")
+    r.add(s, "aide-timer", "AIDE-Prüfung läuft regelmäßig", t, "wöchentlicher Timer aktiv" if t else "kein Timer",
+          "OPS.1.1.5", "Eine Prüfung, die niemand startet, findet nichts.", "sudo ./install.sh extra")
+
+
+def check_oscap(r):
+    s = "OpenSCAP (BSI-Profil)"
+    d = "/root/oscap"
+    logs = []
+    try:
+        for name in os.listdir(d):
+            if name.endswith(".log") and not name.startswith("fix-"):
+                p = os.path.join(d, name)
+                logs.append((os.path.getmtime(p), p))
+    except OSError:
+        pass
+    if not logs:
+        r.add(s, "oscap-report", "OpenSCAP-Messung vorhanden", False, "noch keine Messung", "SYS.1.1.A16",
+              "Die Messung belegt, welche Regeln des BSI-Profils erfüllt sind.", "sudo ./install.sh scan")
+        return None
+    mtime, path = max(logs)
+    rules, cur = [], {}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                m = re.match(r"^(Title|Rule|Result)\s+(.*)$", line.rstrip("\n"))
+                if not m:
+                    continue
+                key, val = m.group(1), m.group(2).strip()
+                if key == "Title":
+                    cur = {"title": val}
+                elif key == "Rule":
+                    cur["rule"] = val
+                elif key == "Result" and cur.get("rule"):
+                    cur["result"] = val
+                    rules.append(cur)
+                    cur = {}
+    except OSError:
+        return None
+    counts = {}
+    for rule in rules:
+        counts[rule["result"]] = counts.get(rule["result"], 0) + 1
+    age = (time.time() - mtime) / 86400
+    r.add(s, "oscap-report", "Messung nicht älter als 100 Tage", "ok" if age <= 100 else "warn",
+          f"{os.path.basename(path)[:-4]}, vor {int(age)} Tagen: {counts.get('pass', 0)} erfüllt, {counts.get('fail', 0)} offen",
+          "SYS.1.1.A16", "Nach Updates und Änderungen kann die Härtung abweichen; die Messung zeigt es.",
+          "In der Oberfläche unter Aktionen oder: sudo scripts/30-openscap.sh scan")
+    for rule in rules:
+        if rule["result"] != "fail":
+            continue
+        short = rule["rule"].replace("xccdf_org.ssgproject.content_rule_", "")
+        r.add(s, "oscap:" + short, rule.get("title") or short, False, short, "SYS.1.1 / SYS.1.3",
+              "Regel des BSI-Profils (ComplianceAsCode) ist nicht erfüllt.",
+              "Im Bericht /root/oscap/*.html nachlesen; gezielt beheben oder die Regel in SCAP_SKIP_RULES und als akzeptierte Abweichung eintragen.")
+    return {"file": os.path.basename(path), "time": int(mtime), "counts": counts}
+
+
+def user_cmd(user, args, timeout=40):
+    uid = pwd.getpwnam(user).pw_uid
+    return run(["runuser", "-u", user, "--", "env", f"XDG_RUNTIME_DIR=/run/user/{uid}", *args], timeout=timeout)
+
+
+def check_services(r, conf):
+    s = "Container"
+    base = conf.get("SVC_HOME_BASE", "/srv/containers")
+    services = []
+    for user, unit, quadlet, label, port in SERVICES:
+        try:
+            pw = pwd.getpwnam(user)
+        except KeyError:
+            continue
+        qfile = os.path.join(pw.pw_dir, ".config/containers/systemd", quadlet)
+        if not os.path.exists(qfile):
+            continue
+        entry = {"user": user, "unit": unit, "label": label, "port": port, "active": False, "containers": []}
+        bus = os.path.exists(f"/run/user/{pw.pw_uid}/bus")
+        if bus:
+            entry["active"] = user_cmd(user, ["systemctl", "--user", "is-active", unit])[1] == "active"
+            rc, out = user_cmd(user, ["podman", "ps", "-a", "--format", "{{.Names}}\t{{.Image}}\t{{.Status}}"])
+            if rc == 0:
+                for line in out.splitlines():
+                    f = line.split("\t")
+                    if len(f) == 3:
+                        entry["containers"].append({"name": f[0], "image": f[1], "status": f[2]})
+        services.append(entry)
+        r.add(s, "svc:" + user, f"{label} läuft", entry["active"],
+              "aktiv" if entry["active"] else ("Benutzerinstanz läuft nicht" if not bus else "nicht aktiv"),
+              "SYS.1.6", "Der Dienst ist eingerichtet und sollte laufen.",
+              f"sudo journalctl -n 50 _SYSTEMD_USER_UNIT={unit}")
+        try:
+            text = open(qfile, encoding="utf-8").read()
+        except OSError:
+            text = ""
+        if quadlet.endswith(".container"):
+            nnp = "NoNewPrivileges=true" in text
+            r.add(s, "nnp:" + user, f"{label}: keine Rechteausweitung im Container", nnp,
+                  "NoNewPrivileges=true" if nnp else "nicht gesetzt", "SYS.1.6.A17",
+                  "Verhindert, dass ein Prozess im Container über setuid-Programme mehr Rechte bekommt.",
+                  "NoNewPrivileges=true in die Quadlet-Datei eintragen.")
+            m = re.search(r"^Image=(\S+)", text, re.M)
+            if m:
+                tag = m.group(1).rsplit(":", 1)[-1] if ":" in m.group(1).rsplit("/", 1)[-1] else "latest"
+                floating = tag in ("latest", "stable", "release", "2")
+                r.add(s, "pin:" + user, f"{label}: Image mit fester Version", "info" if floating else "ok",
+                      m.group(1), "SYS.1.6.A6, A14",
+                      "Mit festem Versions-Tag bestimmst du, wann ein Versionssprung kommt.",
+                      "In config.env eine feste Version eintragen und das Dienst-Skript erneut ausführen.")
+        linger = os.path.exists(f"/var/lib/systemd/linger/{user}")
+        if not linger:
+            r.add(s, "linger:" + user, f"{label}: startet ohne Anmeldung", False, "Linger aus", "SYS.1.6",
+                  "Ohne Linger läuft der Dienst nach einem Neustart nicht.", f"sudo loginctl enable-linger {user}")
+    if not services:
+        r.add(s, "svc:none", "Dienste eingerichtet", "info", "noch keine Dienste eingerichtet", "SYS.1.6", "",
+              "sudo ./install.sh services")
+    return services
+
+
+def check_backup(r):
+    s = "Backup"
+    if not os.path.exists("/etc/systemd/system/heimserver-backup.timer"):
+        r.add(s, "backup-timer", "Backup eingerichtet", False, "nicht eingerichtet", "CON.3",
+              "Ohne Backup sind Fotos und Einstellungen bei einem Plattendefekt verloren.",
+              "sudo ./install.sh backup")
+        return
+    t = unit_active("heimserver-backup.timer")
+    r.add(s, "backup-timer", "Backup läuft täglich", t, "Timer aktiv" if t else "Timer nicht aktiv", "CON.3",
+          "Ein Backup, das nicht regelmäßig läuft, ist im Ernstfall veraltet.",
+          "sudo systemctl enable --now heimserver-backup.timer")
+    rc, out = run(["systemctl", "show", "heimserver-backup.service", "--timestamp=unix",
+                   "-p", "Result", "-p", "ExecMainExitTimestamp"])
+    props = dict(ln.split("=", 1) for ln in out.splitlines() if "=" in ln)
+    ts = props.get("ExecMainExitTimestamp", "").lstrip("@")
+    if ts.isdigit() and int(ts) > 0:
+        age = (time.time() - int(ts)) / 3600
+        ok = props.get("Result") == "success"
+        state = "fail" if not ok else ("ok" if age <= 50 else "warn")
+        r.add(s, "backup-last", "Letztes Backup erfolgreich und aktuell", state,
+              f"vor {int(age)} Stunden, Ergebnis {props.get('Result', '?')}", "CON.3",
+              "Nur ein erfolgreicher, aktueller Lauf hilft bei der Wiederherstellung.",
+              "sudo journalctl -u heimserver-backup.service -n 50")
+    else:
+        r.add(s, "backup-last", "Letztes Backup erfolgreich und aktuell", "warn", "noch kein Lauf seit dem Start",
+              "CON.3", "Seit dem letzten Neustart ist kein Backup gelaufen.",
+              "In der Oberfläche unter Aktionen oder: sudo systemctl start heimserver-backup.service")
+
+
+CONFIG = {}
+
+
+def main():
+    global CONFIG
+    CONFIG = read_conf()
+    base = CONFIG.get("BASE", "/srv/data/hardening-ui")
+    accepted = set(CONFIG.get("ACCEPTED", "").split())
+    r = Report(accepted)
+    oscap = None
+    services = []
+    for fn in (lambda: check_system(r, CONFIG), lambda: check_ssh(r), lambda: check_network(r),
+               lambda: check_kernel(r), lambda: check_logging(r)):
+        try:
+            fn()
+        except Exception as exc:  # eine defekte Prüfung darf den Bericht nicht verhindern
+            r.add("System", "collector-error", "Prüfung konnte nicht laufen", "warn", repr(exc)[:200])
+    try:
+        oscap = check_oscap(r)
+    except Exception as exc:
+        r.add("OpenSCAP (BSI-Profil)", "oscap-error", "Messung nicht lesbar", "warn", repr(exc)[:200])
+    try:
+        services = check_services(r, CONFIG)
+    except Exception as exc:
+        r.add("Container", "svc-error", "Dienste nicht lesbar", "warn", repr(exc)[:200])
+    try:
+        check_backup(r)
+    except Exception as exc:
+        r.add("Backup", "backup-error", "Backup nicht lesbar", "warn", repr(exc)[:200])
+
+    status = {
+        "generated": int(time.time()),
+        "host": os.uname().nodename,
+        "kernel": os.uname().release,
+        "checks": r.checks,
+        "services": services,
+        "oscap": oscap,
+        "accepted": sorted(accepted),
+    }
+    if "--stdout" in sys.argv:
+        json.dump(status, sys.stdout, ensure_ascii=False, indent=1)
+        return
+    tmp = os.path.join(base, ".status.json.tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(status, fh, ensure_ascii=False)
+    try:
+        os.chown(tmp, 0, grp.getgrnam("hui").gr_gid)
+    except (KeyError, PermissionError):
+        pass
+    os.chmod(tmp, 0o640)
+    os.replace(tmp, os.path.join(base, "status.json"))
+
+
+if __name__ == "__main__":
+    main()

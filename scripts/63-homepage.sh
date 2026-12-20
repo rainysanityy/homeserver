@@ -24,6 +24,10 @@ if [[ ! -f "$DATA_DIR/homepage/services.yaml" ]]; then
     - Home Assistant:
         href: https://${HOST_HOMEASSISTANT:-haus}.$DOMAIN
         description: Smart Home
+- Verwaltung:
+    - Härtung:
+        href: https://${HOST_HARDENING:-haertung}.$DOMAIN
+        description: Härtungsübersicht und Wartung
 EOF
   log "Start-Konfiguration $DATA_DIR/homepage/services.yaml angelegt."
 fi

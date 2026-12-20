@@ -3,3 +3,5 @@ config.env
 *.ks
 !*.ks.example
 *.log
+__pycache__/
+*.pyc

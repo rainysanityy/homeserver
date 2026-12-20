@@ -20,7 +20,7 @@ EOF
 #   http  = unverschlüsselt im Heimnetz (funktioniert mit allen Apps)
 #   https = verschlüsselt mit Caddys eigenem Zertifikat (Apps müssen ihm vertrauen)
 DIRECT="${DIRECT_PORTS:-no}"
-DIRECT_LIST=(8096 4533 3000 2283 8123)
+DIRECT_LIST=(8096 4533 3000 2283 8123 8850)
 case "$DIRECT" in
   no|http|https) ;;
   *) die "DIRECT_PORTS muss no, http oder https sein." ;;
@@ -67,6 +67,7 @@ EOF
   site "${HOST_HOMEPAGE:-start}" 3000
   site "${HOST_IMMICH:-fotos}" 2283
   site "${HOST_HOMEASSISTANT:-haus}" 8123
+  site "${HOST_HARDENING:-haertung}" 8850
   if [[ "$DIRECT" != "no" ]]; then
     for p in "${DIRECT_LIST[@]}"; do direct_site "$p"; done
   fi
@@ -122,7 +123,7 @@ if [[ "$DIRECT" != "no" ]]; then
     printf '    %-15s %s://%s:%s\n' \
       Jellyfin "$DIRECT" "$1" 8096 Navidrome "$DIRECT" "$1" 4533 \
       Dashboard "$DIRECT" "$1" 3000 Immich "$DIRECT" "$1" 2283 \
-      "Home Assistant" "$DIRECT" "$1" 8123
+      "Home Assistant" "$DIRECT" "$1" 8123 Härtung "$DIRECT" "$1" 8850
   }
   log "Direkter Zugriff aus $LAN_CIDR ($DIRECT):"
   show_urls "$SERVER_IP"
