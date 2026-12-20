@@ -154,6 +154,15 @@ Begründung und Behebung, das OpenSCAP-Ergebnis, die Dienste und das Backup.
 - Nach einem `git pull` übernimmt `sudo scripts/67-hardening-ui.sh` die neue
   Version der Oberfläche.
 
+## Homarr: Dienste einbinden
+
+Homarr läuft in einem eigenen Netz-Namensraum. Dort zeigt die Server-IP auf
+den Container selbst, deshalb erreicht Homarr die Dienste nicht über
+`http://SERVER_IP:PORT`. Für Integrationen und Erreichbarkeitsprüfungen gilt
+die interne Adresse `http://host.containers.internal:PORT` (Voraussetzung:
+`DIRECT_PORTS` ist gesetzt). Als Adresse, die beim Klick im Browser geöffnet
+wird, bleibt `http://SERVER_IP:PORT`.
+
 ## Sicherheitsnetze
 
 - `20-ssh-hardening.sh` nimmt die Änderung zurück, wenn `sshd -t` fehlschlägt.

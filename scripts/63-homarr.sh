@@ -70,4 +70,13 @@ for pair in "Jellyfin:${HOST_JELLYFIN:-jellyfin}:8096" "Navidrome:${HOST_NAVIDRO
     printf '    %-15s https://%s.%s\n' "$name" "$host" "$DOMAIN"
   fi
 done
+if [[ "${DIRECT_PORTS:-no}" != "no" ]]; then
+  log "Für Integrationen (Homarr fragt die Dienste selbst ab) diese internen Adressen verwenden:"
+  printf '    %-15s %s://host.containers.internal:%s\n' \
+    Jellyfin "$DIRECT_PORTS" 8096 Navidrome "$DIRECT_PORTS" 4533 Immich "$DIRECT_PORTS" 2283 \
+    "Home Assistant" "$DIRECT_PORTS" 8123
+  log "Grund: Im Container zeigt die Server-IP auf den Container selbst, nicht auf den Server."
+else
+  warn "Integrationen brauchen den direkten Zugriff: DIRECT_PORTS in config.env setzen, dann scripts/60-caddy.sh."
+fi
 log "Der Container-Socket ist bewusst nicht eingebunden; die Docker-Integration von Homarr bleibt aus."
