@@ -93,12 +93,12 @@ mkfs.xfs -q -L "$NAME" "/dev/mapper/$NAME"
 
 # --- Dauerhaft eintragen ---------------------------------------------------
 uuid="$(cryptsetup luksUUID "$part")"
-sed -i "/^$NAME[[:space:]]/d" /etc/crypttab 2>/dev/null || true
+sed -i "/^${NAME}[[:space:]]/d" /etc/crypttab 2>/dev/null || true
 # nofail: Der Server startet auch, wenn die SSD nicht angeschlossen ist.
 echo "$NAME UUID=$uuid $KEYFILE luks,nofail" >> /etc/crypttab
 chmod 600 /etc/crypttab
 
-sed -i "\|^/dev/mapper/$NAME[[:space:]]|d" /etc/fstab
+sed -i "\|^/dev/mapper/${NAME}[[:space:]]|d" /etc/fstab
 echo "/dev/mapper/$NAME $MEDIA_DIR xfs nodev,nosuid,noexec,nofail,x-systemd.device-timeout=30s 0 0" >> /etc/fstab
 systemctl daemon-reload
 
