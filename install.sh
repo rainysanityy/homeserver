@@ -7,6 +7,7 @@
 #   sudo ./install.sh scan       OpenSCAP messen und Korrekturskript erzeugen
 #   sudo ./install.sh harden     Korrekturskript anwenden (mit Rückfrage)
 #   sudo ./install.sh extra      Firewall, Auto-Updates, AIDE, Kernel-Parameter
+#   sudo ./install.sh cockpit    optional: Web-Verwaltung Cockpit (nur Heimnetz)
 #   sudo ./install.sh tpm        Systemplatte automatisch per TPM entsperren
 #   sudo ./install.sh media /dev/sdX   externe SSD verschlüsselt als Medienablage (löscht sie!)
 #   sudo ./install.sh services   Benutzer, Caddy, Jellyfin, Navidrome, Dashboard
@@ -26,6 +27,7 @@ case "${1:-}" in
   scan)      run 30-openscap.sh scan vorher; run 30-openscap.sh fix ;;
   harden)    run 30-openscap.sh apply ;;
   extra)     run 40-hardening-extra.sh ;;
+  cockpit)   run 47-cockpit.sh ;;
   tpm)       run 45-luks-tpm.sh ;;
   media)     run 55-media-ssd.sh "${2:---list}" ;;
   services)  run 50-podman-users.sh; run 60-caddy.sh; run 61-jellyfin.sh; run 62-navidrome.sh; run 63-homepage.sh ;;
@@ -34,5 +36,5 @@ case "${1:-}" in
   backup)    run 70-backup.sh ;;
   tailscale) run 80-tailscale.sh ;;
   status)    run 90-check.sh ;;
-  *)         sed -n '2,19p' "$0"; exit 1 ;;
+  *)         sed -n '2,20p' "$0"; exit 1 ;;
 esac

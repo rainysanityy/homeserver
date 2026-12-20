@@ -27,7 +27,7 @@ for u in proxy jellyfin navidrome dash immich hass; do
   as_user "$u" systemctl --user --failed --no-legend --no-pager || true
 done
 
-section "Lauschende Ports (nach außen sollten nur 22, 8080, 8443 sichtbar sein)"
+section "Lauschende Ports (nach außen sollten nur 22, 8080, 8443 sichtbar sein, mit Cockpit auch 9090)"
 ss -tlnp | awk 'NR==1 || !/127\.0\.0\.1|\[::1\]/'
 
 section "Firewall"

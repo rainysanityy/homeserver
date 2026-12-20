@@ -31,7 +31,7 @@ else
   warn "Keine BSI-Krypto-Richtlinie vorhanden; es bleibt bei $(update-crypto-policies --show)."
 fi
 
-if systemctl list-unit-files cockpit.socket &>/dev/null && systemctl is-enabled -q cockpit.socket 2>/dev/null; then
+if [[ "${COCKPIT_ENABLE:-no}" != "yes" ]] && systemctl list-unit-files cockpit.socket &>/dev/null && systemctl is-enabled -q cockpit.socket 2>/dev/null; then
   systemctl disable --now cockpit.socket
   log "Cockpit abgeschaltet."
 fi

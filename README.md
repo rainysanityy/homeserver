@@ -43,7 +43,9 @@ nano config.env                      # IP, Netz, Admin-Name, Namen der Dienste
 | 11 | `sudo ./install.sh backup` | restic-Passwort extern sichern, Restore üben |
 | 12 | `sudo ./install.sh status` | regelmäßig wiederholen |
 
-Optional: `sudo ./install.sh tailscale` für den Zugriff von unterwegs.
+Optional: `sudo ./install.sh tailscale` für den Zugriff von unterwegs und
+`sudo ./install.sh cockpit` für die Web-Verwaltung (Port 9090, nur Heimnetz;
+frühestens nach Schritt 5).
 
 ## Was die Skripte tun
 
@@ -56,6 +58,7 @@ Optional: `sudo ./install.sh tailscale` für den Zugriff von unterwegs.
 | `40-hardening-extra.sh` | firewalld, dnf-automatic, journald, sysctl, AIDE |
 | `45-luks-tpm.sh` | bindet die Systemplatte per Clevis an das TPM (PCR 7); Passphrase bleibt gültig |
 | `55-media-ssd.sh` | externe SSD: LUKS2, XFS, automatisches Entsperren per Schlüsseldatei, Einhängen unter `/srv/media` |
+| `47-cockpit.sh` | optional: Cockpit, per Firewall auf das Heimnetz beschränkt, Root-Anmeldung gesperrt, 15 Minuten Leerlauf-Abmeldung |
 | `50-podman-users.sh` | Dienst-Benutzer, Verzeichnisse, SELinux-Kontexte, Linger |
 | `60-caddy.sh` | Reverse Proxy mit eigener Zertifizierungsstelle |
 | `61-jellyfin.sh`, `62-navidrome.sh`, `63-homepage.sh` | je ein Quadlet |
