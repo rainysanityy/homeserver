@@ -17,6 +17,7 @@
 #   sudo ./install.sh backup     restic-Backup
 #   sudo ./install.sh tailscale  optional: Tailscale
 #   sudo ./install.sh status     Statusübersicht
+#   sudo ./install.sh diagnose <dienst>   Fehlersuche: caddy jellyfin navidrome homarr immich homeassistant gui
 set -euo pipefail
 S="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/scripts"
 
@@ -38,5 +39,6 @@ case "${1:-}" in
   backup)    run 70-backup.sh ;;
   tailscale) run 80-tailscale.sh ;;
   status)    run 90-check.sh ;;
-  *)         sed -n '2,21p' "$0"; exit 1 ;;
+  diagnose)  run 91-diagnose.sh "${2:-}" ;;
+  *)         sed -n '2,22p' "$0"; exit 1 ;;
 esac
