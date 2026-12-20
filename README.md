@@ -107,7 +107,11 @@ Abweichung dokumentiert werden.
 
 - `20-ssh-hardening.sh` nimmt die Änderung zurück, wenn `sshd -t` fehlschlägt.
 - `30-openscap.sh apply` läuft nur nach Eingabe von `ja` und nur mit
-  hinterlegtem SSH-Schlüssel.
+  hinterlegtem SSH-Schlüssel. Es bricht ab, wenn das Korrekturskript USB
+  abschalten würde.
+- Regeln aus `SCAP_SKIP_RULES` werden abgewählt. Standard: die USB-Sperren
+  (`nousb`, `usb-storage`) und `fapolicyd`. Hängt der Server am WLAN, die
+  WLAN-Module ergänzen (siehe `config.env.example`).
 - `40-hardening-extra.sh` bricht ab, wenn die eigene SSH-Verbindung nicht aus
   `LAN_CIDR` kommt.
 - `55-media-ssd.sh` verweigert Platten mit eingehängten Dateisystemen oder
