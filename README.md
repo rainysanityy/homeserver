@@ -1,0 +1,91 @@
+# Heimserver mit AlmaLinux 10, gehärtet nach BSI IT-Grundschutz
+
+Skripte zur Einrichtung eines Heimservers mit rootless Podman (Quadlets) für
+Jellyfin, Navidrome, Homepage und Immich. Die Härtung orientiert sich an den
+Bausteinen SYS.1.1, SYS.1.3 und SYS.1.6.
+
+> **Stand:** Die Skripte sind auf Syntax geprüft (bash -n, shellcheck), aber
+> **nicht auf einem echten System getestet**. Zuerst in einer virtuellen
+> Maschine durchspielen.
+
+## Voraussetzungen
+
+- AlmaLinux 10, Minimal-Installation, UEFI mit Secure Boot
+- LUKS-Verschlüsselung und getrennte Dateisysteme (`/home`, `/tmp`, `/var`,
+  `/var/tmp`, `/var/log`, `/var/log/audit`, `/srv`); `/srv` ohne `noexec`
+- Root-Konto gesperrt, ein Admin-Benutzer in der Gruppe `wheel`
+- Ein SSH-Schlüssel des Admins ist hinterlegt (`ssh-copy-id`)
+
+Eine Vorlage für die automatische Installation liegt unter
+`kickstart/almalinux10.ks.example` (ungetestet, löscht die Zielplatte).
+
+## Ablauf
+
+```bash
+sudo dnf install -y git
+git clone <dieses Repo> && cd heimserver-almalinux
+cp config.env.example config.env
+nano config.env                      # IP, Netz, Admin-Name, Namen der Dienste
+```
+
+| Schritt | Befehl | Danach von Hand |
+| --- | --- | --- |
+| 1 | `sudo ./install.sh check` | offene Punkte beheben |
+| 2 | `sudo ./install.sh base` | SSH in zweitem Terminal testen, ggf. `sudo reboot` |
+| 3 | `sudo ./install.sh scan` | Bericht `/root/oscap/vorher.html` und Korrekturskript lesen |
+| 4 | `sudo ./install.sh harden` | `sudo reboot`, dann `sudo scripts/30-openscap.sh scan nachher` |
+| 5 | `sudo ./install.sh extra` | Firewall-Ausgabe prüfen |
+| 6 | `sudo ./install.sh services` | Admin-Konten in Jellyfin und Navidrome anlegen |
+| 7 | `sudo ./install.sh immich` | Admin-Konto in Immich anlegen |
+| 8 | `sudo ./install.sh backup` | restic-Passwort extern sichern, Restore üben |
+| 9 | `sudo ./install.sh status` | regelmäßig wiederholen |
+
+Optional: `sudo ./install.sh tailscale` für den Zugriff von unterwegs.
+
+## Was die Skripte tun
+
+| Skript | Inhalt |
+| --- | --- |
+| `00-preflight.sh` | prüft OS, SELinux, Verschlüsselung, Secure Boot, Partitionen |
+| `10-base.sh` | Updates, EPEL, Grundpakete, Krypto-Richtlinie |
+| `20-ssh-hardening.sh` | SSH nur mit Schlüssel; bricht ohne hinterlegten Schlüssel ab |
+| `30-openscap.sh` | `info`, `scan`, `fix`, `apply` für das Profil aus `config.env` |
+| `40-hardening-extra.sh` | firewalld, dnf-automatic, journald, sysctl, AIDE |
+| `50-podman-users.sh` | Dienst-Benutzer, Verzeichnisse, SELinux-Kontexte, Linger |
+| `60-caddy.sh` | Reverse Proxy mit eigener Zertifizierungsstelle |
+| `61-jellyfin.sh`, `62-navidrome.sh`, `63-homepage.sh` | je ein Quadlet |
+| `64-immich.sh` | Pod mit Server, ML, Valkey, PostgreSQL; Passwort als Secret |
+| `70-backup.sh` | restic, täglicher Timer, Datenbank-Dump |
+| `80-tailscale.sh` | optional, eigene Firewall-Zone nur für HTTPS |
+| `90-check.sh` | Statusübersicht |
+
+Alle Skripte lassen sich mehrfach ausführen. Nach einer Änderung in
+`config.env` das betreffende Skript erneut starten.
+
+## Sicherheitsnetze
+
+- `20-ssh-hardening.sh` nimmt die Änderung zurück, wenn `sshd -t` fehlschlägt.
+- `30-openscap.sh apply` läuft nur nach Eingabe von `ja` und nur mit
+  hinterlegtem SSH-Schlüssel.
+- `40-hardening-extra.sh` bricht ab, wenn die eigene SSH-Verbindung nicht aus
+  `LAN_CIDR` kommt.
+- `config.env` und eigene Kickstart-Dateien stehen in `.gitignore`.
+
+## Nach der Einrichtung
+
+- Namen der Dienste (z. B. `jellyfin.home.arpa`) im Heimnetz auf die Server-IP
+  zeigen lassen.
+- Wurzelzertifikat von Caddy auf den eigenen Geräten importieren:
+  `/srv/data/caddy/data/caddy/pki/authorities/local/root.crt`
+- Medien nach `/srv/media/{filme,serien,musik}` kopieren.
+- Immich wird nicht automatisch aktualisiert: Release-Notes lesen,
+  `IMMICH_VERSION` ändern, `sudo ./install.sh immich`.
+
+## Befehle im Betrieb
+
+```bash
+svc jellyfin podman ps                          # nach neuer Anmeldung verfügbar
+svc jellyfin journalctl --user -u jellyfin -n 50
+svc immich systemctl --user restart immich-pod.service
+sudo ./install.sh status
+```

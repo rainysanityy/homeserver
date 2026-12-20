@@ -1,0 +1,61 @@
+# Kickstart-BEISPIEL für AlmaLinux 10 – UNGETESTET.
+# ACHTUNG: Löscht die angegebene Platte vollständig!
+# Alle Stellen mit CHANGEME anpassen; ohne Anpassung bricht der Installer ab.
+#
+# Passwort-Hash erzeugen:  openssl passwd -6
+# Verwenden: Datei auf einen Webserver oder Stick legen und beim Boot
+#            inst.ks=<Ort der Datei> an die Kernel-Zeile anhängen.
+
+text
+lang de_DE.UTF-8
+keyboard --vckeymap=de --xlayouts='de'
+timezone Europe/Berlin --utc
+network --bootproto=dhcp --hostname=heimserver
+
+rootpw --lock
+user --name=admin --groups=wheel --iscrypted --password=CHANGEME_PASSWORT_HASH
+
+selinux --enforcing
+firewall --enabled --ssh
+services --enabled=chronyd,sshd
+
+# --- Platte: LVM auf LUKS2, getrennte Dateisysteme -------------------------
+ignoredisk --only-use=CHANGEME_DISK
+zerombr
+clearpart --all --initlabel --drives=CHANGEME_DISK
+
+part /boot/efi --fstype=efi --size=600
+part /boot     --fstype=xfs --size=1024
+# Die Passphrase steht hier im Klartext: nach der Installation ändern mit
+#   sudo cryptsetup luksChangeKey /dev/<partition>
+part pv.01 --size=1 --grow --encrypted --luks-version=luks2 --passphrase=CHANGEME_LUKS_PASSPHRASE
+
+volgroup vg0 pv.01
+logvol /              --vgname=vg0 --name=root     --fstype=xfs --size=15360
+logvol /home          --vgname=vg0 --name=home     --fstype=xfs --size=2048  --fsoptions="nodev,nosuid,noexec"
+logvol /tmp           --vgname=vg0 --name=tmp      --fstype=xfs --size=2048  --fsoptions="nodev,nosuid,noexec"
+logvol /var           --vgname=vg0 --name=var      --fstype=xfs --size=10240 --fsoptions="nodev"
+logvol /var/tmp       --vgname=vg0 --name=vartmp   --fstype=xfs --size=2048  --fsoptions="nodev,nosuid,noexec"
+logvol /var/log       --vgname=vg0 --name=varlog   --fstype=xfs --size=5120  --fsoptions="nodev,nosuid,noexec"
+logvol /var/log/audit --vgname=vg0 --name=audit    --fstype=xfs --size=2048  --fsoptions="nodev,nosuid,noexec"
+logvol swap           --vgname=vg0 --name=swap     --size=4096
+# /srv ohne noexec: dort liegen die Container-Images
+logvol /srv           --vgname=vg0 --name=srv      --fstype=xfs --size=1 --grow --fsoptions="nodev"
+
+%packages
+@^minimal-environment
+openscap-scanner
+scap-security-guide
+policycoreutils-python-utils
+podman
+git
+%end
+
+# Optional: BSI-Profil schon bei der Installation anwenden.
+# Nur aktivieren, wenn "oscap info" das Profil im Datenstrom zeigt.
+#%addon com_redhat_oscap
+#    content-type = scap-security-guide
+#    profile = xccdf_org.ssgproject.content_profile_bsi
+#%end
+
+reboot

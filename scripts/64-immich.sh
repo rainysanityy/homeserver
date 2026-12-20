@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Immich als Pod (Server, Machine Learning, Valkey, PostgreSQL), rootless.
+# Hinweis: Das Immich-Projekt unterstützt offiziell nur Docker Compose.
+source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
+require_root "$@"
+load_config
+require_user immich
+
+Q="$(quadlet_dir immich)"
+VERSION="${IMMICH_VERSION:-release}"
+PG_IMAGE="${IMMICH_POSTGRES_IMAGE:-}"
+VK_IMAGE="${IMMICH_VALKEY_IMAGE:-}"
+DATA_TARGET="/data"
+
+# Fehlende Image-Angaben aus der Compose-Datei des aktuellen Releases lesen
+if [[ -z "$PG_IMAGE" || -z "$VK_IMAGE" ]]; then
+  log "Lese Image-Angaben aus der docker-compose.yml des Immich-Releases ..."
+  compose="$(mktemp)"
+  if [[ "$VERSION" == "release" ]]; then
+    url="https://github.com/immich-app/immich/releases/latest/download/docker-compose.yml"
+  else
+    url="https://github.com/immich-app/immich/releases/download/$VERSION/docker-compose.yml"
+  fi
+  curl -fsSL "$url" -o "$compose" || die "Download fehlgeschlagen: $url. Images in config.env eintragen."
+  img() { grep -E "^\s*image:\s*\S*$1" "$compose" | head -n1 | sed -E 's/^\s*image:\s*//; s/\s+$//'; }
+  [[ -n "$PG_IMAGE" ]] || PG_IMAGE="$(img 'immich-app/postgres')"
+  [[ -n "$VK_IMAGE" ]] || VK_IMAGE="$(img 'valkey')"
+  if ! grep -qE ':/data(\s|$)' "$compose"; then
+    warn "Die Compose-Datei bindet die Bibliothek nicht nach /data ein."
+    warn "Mount-Ziel in $Q/immich-server.container mit der Compose-Datei abgleichen."
+  fi
+  rm -f "$compose"
+fi
+[[ -n "$PG_IMAGE" ]] || die "Postgres-Image nicht ermittelbar. IMMICH_POSTGRES_IMAGE in config.env setzen."
+[[ -n "$VK_IMAGE" ]] || die "Valkey-Image nicht ermittelbar. IMMICH_VALKEY_IMAGE in config.env setzen."
+log "Postgres: $PG_IMAGE"
+log "Valkey:   $VK_IMAGE"
+log "Immich:   $VERSION"
+
+wait_user_bus immich
+if ! as_user immich podman secret exists immich-db-pw; then
+  log "Datenbank-Passwort als Secret erzeugen ..."
+  head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40 \
+    | as_user immich podman secret create immich-db-pw - >/dev/null
+fi
+
+write_as immich "$Q/immich.pod" <<EOF
+[Unit]
+Description=Immich Pod
+
+[Pod]
+PodName=immich
+PublishPort=127.0.0.1:2283:2283
+PodmanArgs=--add-host=immich-machine-learning:127.0.0.1
+
+[Install]
+WantedBy=default.target
+EOF
+
+write_as immich "$Q/immich-db.container" <<EOF
+[Unit]
+Description=Immich PostgreSQL
+
+[Container]
+Pod=immich.pod
+Image=$PG_IMAGE
+Volume=$DATA_DIR/immich/postgres:/var/lib/postgresql/data:Z
+Environment=POSTGRES_USER=postgres
+Environment=POSTGRES_DB=immich
+Environment=POSTGRES_INITDB_ARGS=--data-checksums
+Secret=immich-db-pw,type=env,target=POSTGRES_PASSWORD
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+TimeoutStartSec=900
+EOF
+
+write_as immich "$Q/immich-redis.container" <<EOF
+[Unit]
+Description=Immich Valkey
+
+[Container]
+Pod=immich.pod
+Image=$VK_IMAGE
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+EOF
+
+if [[ "${IMMICH_ML:-yes}" == "yes" ]]; then
+  write_as immich "$Q/immich-ml.container" <<EOF
+[Unit]
+Description=Immich Machine Learning
+
+[Container]
+Pod=immich.pod
+Image=ghcr.io/immich-app/immich-machine-learning:$VERSION
+Volume=$DATA_DIR/immich/model-cache:/cache:Z
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+MemoryMax=${MEM_IMMICH_ML:-6G}
+TimeoutStartSec=900
+EOF
+else
+  rm -f "$Q/immich-ml.container"
+fi
+
+write_as immich "$Q/immich-server.container" <<EOF
+[Unit]
+Description=Immich Server
+Requires=immich-db.service immich-redis.service
+After=immich-db.service immich-redis.service
+
+[Container]
+Pod=immich.pod
+Image=ghcr.io/immich-app/immich-server:$VERSION
+Volume=$DATA_DIR/immich/library:$DATA_TARGET:Z
+Volume=/etc/localtime:/etc/localtime:ro
+Environment=TZ=$TIMEZONE
+Environment=DB_HOSTNAME=127.0.0.1
+Environment=DB_USERNAME=postgres
+Environment=DB_DATABASE_NAME=immich
+Environment=REDIS_HOSTNAME=127.0.0.1
+Secret=immich-db-pw,type=env,target=DB_PASSWORD
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+MemoryMax=${MEM_IMMICH_SERVER:-4G}
+TimeoutStartSec=900
+EOF
+
+start_unit immich immich-pod.service
+as_user immich podman ps --pod || true
+
+warn "Sofort das Admin-Konto anlegen: https://${HOST_IMMICH:-fotos}.$DOMAIN"
+log "Findet die Bilderkennung keine Verbindung: in den Einstellungen http://127.0.0.1:3003 eintragen."
+log "Updates: Release-Notes lesen, IMMICH_VERSION in config.env ändern, Skript erneut ausführen."

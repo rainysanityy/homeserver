@@ -1,0 +1,5 @@
+# Eigene Konfiguration und alles Geheime bleibt lokal
+config.env
+*.ks
+!*.ks.example
+*.log

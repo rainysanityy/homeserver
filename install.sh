@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Führt die Skripte phasenweise aus. Zwischen den Phasen liegen bewusst
+# Handgriffe (SSH-Test, Bericht lesen, Neustart).
+#
+#   sudo ./install.sh check      Voraussetzungen prüfen (ändert nichts)
+#   sudo ./install.sh base       Updates, Pakete, SSH-Härtung
+#   sudo ./install.sh scan       OpenSCAP messen und Korrekturskript erzeugen
+#   sudo ./install.sh harden     Korrekturskript anwenden (mit Rückfrage)
+#   sudo ./install.sh extra      Firewall, Auto-Updates, AIDE, Kernel-Parameter
+#   sudo ./install.sh services   Benutzer, Caddy, Jellyfin, Navidrome, Dashboard
+#   sudo ./install.sh immich     Immich
+#   sudo ./install.sh backup     restic-Backup
+#   sudo ./install.sh tailscale  optional: Tailscale
+#   sudo ./install.sh status     Statusübersicht
+set -euo pipefail
+S="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/scripts"
+
+run() { echo; echo "##### $1 #####"; bash "$S/$1" "${@:2}"; }
+
+case "${1:-}" in
+  check)     run 00-preflight.sh ;;
+  base)      run 10-base.sh; run 20-ssh-hardening.sh ;;
+  scan)      run 30-openscap.sh scan vorher; run 30-openscap.sh fix ;;
+  harden)    run 30-openscap.sh apply ;;
+  extra)     run 40-hardening-extra.sh ;;
+  services)  run 50-podman-users.sh; run 60-caddy.sh; run 61-jellyfin.sh; run 62-navidrome.sh; run 63-homepage.sh ;;
+  immich)    run 64-immich.sh ;;
+  backup)    run 70-backup.sh ;;
+  tailscale) run 80-tailscale.sh ;;
+  status)    run 90-check.sh ;;
+  *)         sed -n '2,16p' "$0"; exit 1 ;;
+esac
