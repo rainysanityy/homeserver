@@ -23,6 +23,8 @@ load_config() {
   : "${DOMAIN:?DOMAIN fehlt in config.env}"
   SVC_HOME_BASE="${SVC_HOME_BASE:-/srv/containers}"
   DATA_DIR="${DATA_DIR:-/srv/data}"
+  IMMICH_DIR="${IMMICH_DIR:-$DATA_DIR/immich}"
+  IMMICH_DIR="${IMMICH_DIR%/}"
   MEDIA_DIR="${MEDIA_DIR:-/srv/media}"
   TIMEZONE="${TIMEZONE:-Europe/Berlin}"
 }

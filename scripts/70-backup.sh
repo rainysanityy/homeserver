@@ -44,16 +44,21 @@ if id immich &>/dev/null; then
   if runuser -u immich -- env XDG_RUNTIME_DIR=/run/user/\$uid podman container exists systemd-immich-db 2>/dev/null; then
     runuser -u immich -- env XDG_RUNTIME_DIR=/run/user/\$uid \\
       podman exec systemd-immich-db pg_dumpall --clean --if-exists -U postgres \\
-      | gzip > "$DATA_DIR/immich/db-dump.sql.gz.tmp"
-    mv "$DATA_DIR/immich/db-dump.sql.gz.tmp" "$DATA_DIR/immich/db-dump.sql.gz"
+      | gzip > "$IMMICH_DIR/db-dump.sql.gz.tmp"
+    mv "$IMMICH_DIR/db-dump.sql.gz.tmp" "$IMMICH_DIR/db-dump.sql.gz"
   fi
 fi
 
+# Immich kann außerhalb von $DATA_DIR liegen (z. B. auf der Medien-SSD)
+extra=()
+[[ -d "$IMMICH_DIR/library" ]] && extra+=("$IMMICH_DIR/library")
+[[ -f "$IMMICH_DIR/db-dump.sql.gz" ]] && extra+=("$IMMICH_DIR/db-dump.sql.gz")
+
 restic backup /etc /root/oscap /root/luks-header "$SVC_HOME_BASE"/*/.config \\
-  "$SVC_HOME_BASE"/*/.local/share/containers/storage/secrets "$DATA_DIR" \\
-  --exclude "$DATA_DIR/immich/postgres" \\
-  --exclude "$DATA_DIR/immich/model-cache" \\
-  --exclude "$DATA_DIR/immich/cache" \\
+  "$SVC_HOME_BASE"/*/.local/share/containers/storage/secrets "$DATA_DIR" "\${extra[@]}" \\
+  --exclude "$IMMICH_DIR/postgres" \\
+  --exclude "$IMMICH_DIR/model-cache" \\
+  --exclude "$IMMICH_DIR/cache" \\
   --exclude "$DATA_DIR/jellyfin/cache"
 restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
 restic check
@@ -86,4 +91,5 @@ systemctl enable --now heimserver-backup.timer
 log "Backup eingerichtet, täglich um ${BACKUP_TIME:-03:30} Uhr."
 log "Erster Lauf von Hand: sudo systemctl start heimserver-backup.service"
 log "Restore üben:        sudo restic -r $REPO --password-file $PWFILE restore latest --target /tmp/restore-test --include $DATA_DIR/navidrome"
-warn "Medien unter $MEDIA_DIR sind NICHT im Backup. Bei Bedarf getrennt sichern (rsync)."
+warn "Filme, Serien und Musik unter $MEDIA_DIR sind NICHT im Backup. Bei Bedarf getrennt sichern (rsync)."
+log "Immich (Fotos und Datenbank-Dump aus $IMMICH_DIR) ist im Backup enthalten."

@@ -72,6 +72,7 @@ case "$user" in
   dash) d="$DATA_DIR/homarr" ;;
   proxy) d="$DATA_DIR/caddy" ;;
   hui) d="$DATA_DIR/hardening-ui" ;;
+  immich) d="$IMMICH_DIR" ;;
   *) d="$DATA_DIR/$user" ;;
 esac
 ls -laZ "$d" 2>&1 | head -n 15 || true

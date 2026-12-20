@@ -165,6 +165,16 @@ die interne Adresse `http://host.containers.internal:PORT` (Voraussetzung:
 `DIRECT_PORTS` ist gesetzt). Als Adresse, die beim Klick im Browser geöffnet
 wird, bleibt `http://SERVER_IP:PORT`.
 
+## Immich auf der verschlüsselten SSD
+
+Mit `IMMICH_DIR="/srv/media/immich"` in `config.env` liegen Fotos,
+Vorschaubilder und die Datenbank von Immich auf der Medien-SSD.
+`sudo ./install.sh immich` zieht vorhandene Daten um, lässt die alten als
+`immich.alt-<datum>` liegen (nach der Kontrolle von Hand löschen) und lässt
+den Pod beim Start warten, bis die SSD eingehängt ist. Danach
+`sudo ./install.sh backup` erneut ausführen, damit das Backup den neuen Ort
+kennt.
+
 ## Sicherheitsnetze
 
 - `20-ssh-hardening.sh` nimmt die Änderung zurück, wenn `sshd -t` fehlschlägt.

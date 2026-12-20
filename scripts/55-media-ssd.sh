@@ -109,7 +109,8 @@ mount "$MEDIA_DIR"
 getent group media >/dev/null || groupadd media
 semanage fcontext -a -t container_file_t "${MEDIA_DIR}(/.*)?" 2>/dev/null \
   || semanage fcontext -m -t container_file_t "${MEDIA_DIR}(/.*)?"
-install -d -o root -g media -m 2770 "$MEDIA_DIR" "$MEDIA_DIR/filme" "$MEDIA_DIR/serien" "$MEDIA_DIR/musik"
+install -d -o root -g media -m 2771 "$MEDIA_DIR"
+install -d -o root -g media -m 2770 "$MEDIA_DIR/filme" "$MEDIA_DIR/serien" "$MEDIA_DIR/musik"
 restorecon -R "$MEDIA_DIR"
 
 # LUKS-Header sichern (landet mit /etc/cryptsetup-keys.d im restic-Backup)
