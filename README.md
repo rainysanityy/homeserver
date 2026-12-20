@@ -40,9 +40,8 @@ nano config.env                      # IP, Netz, Admin-Name, Namen der Dienste
 | 8 | `sudo ./install.sh services` | Admin-Konten in Jellyfin und Navidrome anlegen |
 | 9 | `sudo ./install.sh immich` | Admin-Konto in Immich anlegen |
 | 10 | `sudo ./install.sh homeassistant` | Besitzer-Konto anlegen, 2FA einschalten |
-| 11 | `sudo ./install.sh dns` | von anderem Rechner mit `dig` testen, Server-IP im Router als DNS eintragen |
-| 12 | `sudo ./install.sh backup` | restic-Passwort extern sichern, Restore üben |
-| 13 | `sudo ./install.sh status` | regelmäßig wiederholen |
+| 11 | `sudo ./install.sh backup` | restic-Passwort extern sichern, Restore üben |
+| 12 | `sudo ./install.sh status` | regelmäßig wiederholen |
 
 Optional: `sudo ./install.sh tailscale` für den Zugriff von unterwegs.
 
@@ -62,7 +61,6 @@ Optional: `sudo ./install.sh tailscale` für den Zugriff von unterwegs.
 | `61-jellyfin.sh`, `62-navidrome.sh`, `63-homepage.sh` | je ein Quadlet |
 | `64-immich.sh` | Pod mit Server, ML, Valkey, PostgreSQL; Passwort als Secret |
 | `65-homeassistant.sh` | Home Assistant (Container-Variante), Weboberfläche nur auf 127.0.0.1, optional USB-Stick und Geräteerkennung |
-| `66-dns.sh` | CoreDNS: Namen der Dienste auf die Server-IP, Rest per DNS over TLS an den Upstream |
 | `70-backup.sh` | restic, täglicher Timer, Datenbank-Dump |
 | `80-tailscale.sh` | optional, eigene Firewall-Zone nur für HTTPS |
 | `90-check.sh` | Statusübersicht |
@@ -105,19 +103,6 @@ Abweichung dokumentiert werden.
   zeigen. Eine schon vorhandene `services.yaml` des Dashboards wird nicht
   überschrieben; die Kachel dort von Hand ergänzen.
 
-## Eigener DNS-Server
-
-- CoreDNS läuft rootless auf Port 1053; die Firewall leitet Port 53 nur aus
-  dem Heimnetz dorthin um. Von außen ist er nicht erreichbar.
-- Alle Namen aus `config.env` (`HOST_*`) zeigen auf `SERVER_IP`. Weitere
-  Einträge kommen in `/srv/data/coredns/extra.hosts`.
-- Alle anderen Anfragen gehen verschlüsselt an `DNS_UPSTREAM` (Standard Quad9).
-- Damit die Geräte ihn nutzen, wird die Server-IP im Router als lokaler
-  DNS-Server eingetragen. Ist der Server aus, fällt die Namensauflösung im
-  ganzen Heimnetz aus.
-- Nach geänderten `HOST_*`-Namen `sudo ./install.sh dns` und
-  `sudo scripts/60-caddy.sh` erneut ausführen.
-
 ## Sicherheitsnetze
 
 - `20-ssh-hardening.sh` nimmt die Änderung zurück, wenn `sshd -t` fehlschlägt.
@@ -132,7 +117,7 @@ Abweichung dokumentiert werden.
 ## Nach der Einrichtung
 
 - Namen der Dienste (z. B. `jellyfin.home.arpa`) im Heimnetz auf die Server-IP
-  zeigen lassen; das übernimmt `sudo ./install.sh dns`.
+  zeigen lassen.
 - Wurzelzertifikat von Caddy auf den eigenen Geräten importieren:
   `/srv/data/caddy/data/caddy/pki/authorities/local/root.crt`
 - Medien nach `/srv/media/{filme,serien,musik}` kopieren.

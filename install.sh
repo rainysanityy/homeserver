@@ -12,7 +12,6 @@
 #   sudo ./install.sh services   Benutzer, Caddy, Jellyfin, Navidrome, Dashboard
 #   sudo ./install.sh immich     Immich
 #   sudo ./install.sh homeassistant   Home Assistant (legt Benutzer an, ergänzt den Proxy)
-#   sudo ./install.sh dns        eigener DNS-Server für die Namen der Dienste
 #   sudo ./install.sh backup     restic-Backup
 #   sudo ./install.sh tailscale  optional: Tailscale
 #   sudo ./install.sh status     Statusübersicht
@@ -32,9 +31,8 @@ case "${1:-}" in
   services)  run 50-podman-users.sh; run 60-caddy.sh; run 61-jellyfin.sh; run 62-navidrome.sh; run 63-homepage.sh ;;
   immich)    run 64-immich.sh ;;
   homeassistant) run 50-podman-users.sh; run 60-caddy.sh; run 65-homeassistant.sh ;;
-  dns)       run 50-podman-users.sh; run 66-dns.sh ;;
   backup)    run 70-backup.sh ;;
   tailscale) run 80-tailscale.sh ;;
   status)    run 90-check.sh ;;
-  *)         sed -n '2,20p' "$0"; exit 1 ;;
+  *)         sed -n '2,19p' "$0"; exit 1 ;;
 esac
