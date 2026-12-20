@@ -4,7 +4,7 @@ source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
 require_root "$@"
 load_config
 
-USERS=(proxy jellyfin navidrome dash immich hass)
+USERS=(proxy jellyfin navidrome dash immich hass dns)
 
 if findmnt -n -o OPTIONS --target "$SVC_HOME_BASE" 2>/dev/null | grep -qw noexec; then
   die "$SVC_HOME_BASE liegt auf einem noexec-Dateisystem; Podman kann dort keine Container starten."
@@ -43,6 +43,7 @@ mk jellyfin  "$DATA_DIR/jellyfin" "$DATA_DIR/jellyfin/config" "$DATA_DIR/jellyfi
 mk navidrome "$DATA_DIR/navidrome"
 mk dash      "$DATA_DIR/homepage"
 mk hass      "$DATA_DIR/homeassistant"
+mk dns       "$DATA_DIR/coredns"
 mk immich    "$DATA_DIR/immich" "$DATA_DIR/immich/library" "$DATA_DIR/immich/postgres" "$DATA_DIR/immich/model-cache"
 install -d -o root -g media -m 2770 "$MEDIA_DIR" "$MEDIA_DIR/filme" "$MEDIA_DIR/serien" "$MEDIA_DIR/musik"
 
