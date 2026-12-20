@@ -36,6 +36,7 @@ set -euo pipefail
 export RESTIC_REPOSITORY="$REPO"
 export RESTIC_PASSWORD_FILE="$PWFILE"
 cd /
+shopt -s nullglob   # Muster ohne Treffer entfallen, statt restic scheitern zu lassen
 
 # Immich-Datenbank sichern, falls der Container läuft
 if id immich &>/dev/null; then
