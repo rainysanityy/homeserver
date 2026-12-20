@@ -104,9 +104,9 @@ firewall-cmd --permanent --get-zones | tr ' ' '\n' | grep -qx tailnet && has_tai
 for p in "${DIRECT_LIST[@]}"; do
   rule="rule family=ipv4 source address=$LAN_CIDR port port=$p protocol=tcp accept"
   if [[ "$DIRECT" != "no" ]]; then
-    firewall-cmd --permanent --zone=public --add-rich-rule="$rule" >/dev/null
+    firewall-cmd --permanent --zone=public --add-rich-rule="$rule" >/dev/null 2>&1
     if [[ "$has_tailnet" == "yes" && -n "$TS_IP" ]]; then
-      firewall-cmd --permanent --zone=tailnet --add-port="$p/tcp" >/dev/null
+      firewall-cmd --permanent --zone=tailnet --add-port="$p/tcp" >/dev/null 2>&1
     fi
   else
     firewall-cmd --permanent --zone=public --remove-rich-rule="$rule" >/dev/null 2>&1 || true
