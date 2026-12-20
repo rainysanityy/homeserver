@@ -14,6 +14,13 @@ if [[ "${JELLYFIN_HWACCEL:-no}" == "yes" ]]; then
   warn "Gruppenänderung greift erst nach Neustart der Benutzerinstanz: sudo loginctl terminate-user jellyfin"
 fi
 
+# Liegt die Medienablage auf einem eigenen Laufwerk (externe SSD), wartet der
+# Dienst beim Start, bis es eingehängt ist, statt eine leere Bibliothek zu sehen.
+wait_mount=""
+if findmnt -n "$MEDIA_DIR" &>/dev/null; then
+  wait_mount="ExecStartPre=/usr/bin/bash -c 'until mountpoint -q $MEDIA_DIR; do sleep 2; done'"
+fi
+
 write_as jellyfin "$(quadlet_dir jellyfin)/jellyfin.container" <<EOF
 [Unit]
 Description=Jellyfin
@@ -32,6 +39,7 @@ DropCapability=ALL
 $hw
 
 [Service]
+$wait_mount
 Restart=always
 MemoryMax=${MEM_JELLYFIN:-4G}
 TimeoutStartSec=900

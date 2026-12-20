@@ -35,10 +35,12 @@ nano config.env                      # IP, Netz, Admin-Name, Namen der Dienste
 | 3 | `sudo ./install.sh scan` | Bericht `/root/oscap/vorher.html` und Korrekturskript lesen |
 | 4 | `sudo ./install.sh harden` | `sudo reboot`, dann `sudo scripts/30-openscap.sh scan nachher` |
 | 5 | `sudo ./install.sh extra` | Firewall-Ausgabe prüfen |
-| 6 | `sudo ./install.sh services` | Admin-Konten in Jellyfin und Navidrome anlegen |
-| 7 | `sudo ./install.sh immich` | Admin-Konto in Immich anlegen |
-| 8 | `sudo ./install.sh backup` | restic-Passwort extern sichern, Restore üben |
-| 9 | `sudo ./install.sh status` | regelmäßig wiederholen |
+| 6 | `sudo ./install.sh tpm` | LUKS-Passphrase eingeben; Neustart testen |
+| 7 | `sudo ./install.sh media /dev/sdX` | externe SSD: Notfall-Passphrase vergeben, Neustart testen |
+| 8 | `sudo ./install.sh services` | Admin-Konten in Jellyfin und Navidrome anlegen |
+| 9 | `sudo ./install.sh immich` | Admin-Konto in Immich anlegen |
+| 10 | `sudo ./install.sh backup` | restic-Passwort extern sichern, Restore üben |
+| 11 | `sudo ./install.sh status` | regelmäßig wiederholen |
 
 Optional: `sudo ./install.sh tailscale` für den Zugriff von unterwegs.
 
@@ -51,6 +53,8 @@ Optional: `sudo ./install.sh tailscale` für den Zugriff von unterwegs.
 | `20-ssh-hardening.sh` | SSH nur mit Schlüssel; bricht ohne hinterlegten Schlüssel ab |
 | `30-openscap.sh` | `info`, `scan`, `fix`, `apply` für das Profil aus `config.env` |
 | `40-hardening-extra.sh` | firewalld, dnf-automatic, journald, sysctl, AIDE |
+| `45-luks-tpm.sh` | bindet die Systemplatte per Clevis an das TPM (PCR 7); Passphrase bleibt gültig |
+| `55-media-ssd.sh` | externe SSD: LUKS2, XFS, automatisches Entsperren per Schlüsseldatei, Einhängen unter `/srv/media` |
 | `50-podman-users.sh` | Dienst-Benutzer, Verzeichnisse, SELinux-Kontexte, Linger |
 | `60-caddy.sh` | Reverse Proxy mit eigener Zertifizierungsstelle |
 | `61-jellyfin.sh`, `62-navidrome.sh`, `63-homepage.sh` | je ein Quadlet |
@@ -62,6 +66,26 @@ Optional: `sudo ./install.sh tailscale` für den Zugriff von unterwegs.
 Alle Skripte lassen sich mehrfach ausführen. Nach einer Änderung in
 `config.env` das betreffende Skript erneut starten.
 
+## Verschlüsselung und automatisches Entsperren
+
+| Datenträger | Entsperrt durch | Schützt gegen |
+| --- | --- | --- |
+| Systemplatte | TPM 2.0, gebunden an Secure Boot (PCR 7); Passphrase als Zweitschlüssel | Ausbau der Platte |
+| Externe Medien-SSD | Schlüsseldatei `/etc/cryptsetup-keys.d/media.key` auf der Systemplatte; Notfall-Passphrase als Zweitschlüssel | Diebstahl oder Verlust der SSD allein |
+
+Wird der ganze Server samt SSD gestohlen, entsperrt er sich weiterhin selbst;
+dann schützen nur noch die Anmeldung und die Härtung. Wer das ausschließen
+will, verzichtet auf `install.sh tpm` und gibt die Passphrase bei jedem Start
+von Hand ein.
+
+Die SSD ist mit `nofail` eingetragen: Der Server startet auch ohne sie.
+Jellyfin und Navidrome warten beim Start, bis sie eingehängt ist. Einzelne
+Platten mit `sudo ./install.sh media` (ohne Gerät) auflisten.
+
+Hat das BSI-Profil das Kernel-Modul `usb-storage` gesperrt, bricht
+`55-media-ssd.sh` mit einem Hinweis ab; die Regel muss dann entfernt und als
+Abweichung dokumentiert werden.
+
 ## Sicherheitsnetze
 
 - `20-ssh-hardening.sh` nimmt die Änderung zurück, wenn `sshd -t` fehlschlägt.
@@ -69,6 +93,8 @@ Alle Skripte lassen sich mehrfach ausführen. Nach einer Änderung in
   hinterlegtem SSH-Schlüssel.
 - `40-hardening-extra.sh` bricht ab, wenn die eigene SSH-Verbindung nicht aus
   `LAN_CIDR` kommt.
+- `55-media-ssd.sh` verweigert Platten mit eingehängten Dateisystemen oder
+  geöffneten LUKS/LVM-Geräten und verlangt den Gerätenamen als Bestätigung.
 - `config.env` und eigene Kickstart-Dateien stehen in `.gitignore`.
 
 ## Nach der Einrichtung

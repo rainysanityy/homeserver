@@ -5,6 +5,13 @@ require_root "$@"
 load_config
 require_user navidrome
 
+# Liegt die Medienablage auf einem eigenen Laufwerk (externe SSD), wartet der
+# Dienst beim Start, bis es eingehängt ist, statt eine leere Bibliothek zu sehen.
+wait_mount=""
+if findmnt -n "$MEDIA_DIR" &>/dev/null; then
+  wait_mount="ExecStartPre=/usr/bin/bash -c 'until mountpoint -q $MEDIA_DIR; do sleep 2; done'"
+fi
+
 write_as navidrome "$(quadlet_dir navidrome)/navidrome.container" <<EOF
 [Unit]
 Description=Navidrome
@@ -23,6 +30,7 @@ NoNewPrivileges=true
 DropCapability=ALL
 
 [Service]
+$wait_mount
 Restart=always
 MemoryMax=${MEM_NAVIDROME:-1G}
 TimeoutStartSec=300

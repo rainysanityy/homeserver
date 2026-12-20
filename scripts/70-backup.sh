@@ -48,7 +48,7 @@ if id immich &>/dev/null; then
   fi
 fi
 
-restic backup /etc /root/oscap "$SVC_HOME_BASE"/*/.config "$DATA_DIR" \\
+restic backup /etc /root/oscap /root/luks-header "$SVC_HOME_BASE"/*/.config "$DATA_DIR" \\
   --exclude "$DATA_DIR/immich/postgres" \\
   --exclude "$DATA_DIR/immich/model-cache" \\
   --exclude "$DATA_DIR/jellyfin/cache"
@@ -56,7 +56,7 @@ restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
 restic check
 EOF
 chmod 700 /usr/local/sbin/heimserver-backup.sh
-mkdir -p /root/oscap
+mkdir -p /root/oscap /root/luks-header
 
 cat > /etc/systemd/system/heimserver-backup.service <<'EOF'
 [Unit]
