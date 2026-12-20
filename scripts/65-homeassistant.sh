@@ -104,6 +104,53 @@ TimeoutStartSec=900
 WantedBy=default.target
 EOF
 
+# Home Assistant speichert die Netzeinstellungen zusätzlich in .storage/http, sobald es einmal
+# erfolgreich gestartet ist. Diese Kopie hat Vorrang vor configuration.yaml. Steht dort noch
+# Port 8123, kollidiert der Start weiter mit Caddy. Deshalb wird sie hier angepasst.
+store="$CONF/.storage/http"
+if [[ -f "$store" ]]; then
+  wait_user_bus hass
+  as_user hass systemctl --user stop homeassistant.service 2>/dev/null || true
+  cp -a "$store" "$store.bak-$(date +%Y%m%d-%H%M%S)"
+  python3 - "$store" <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path, encoding="utf-8") as fh:
+    doc = json.load(fh)
+changed = []
+
+def walk(obj):
+    if isinstance(obj, dict):
+        if "server_port" in obj:
+            if obj.get("server_port") != 8124:
+                obj["server_port"] = 8124
+                changed.append("server_port")
+            if obj.get("use_x_forwarded_for") is not True:
+                obj["use_x_forwarded_for"] = True
+                changed.append("use_x_forwarded_for")
+            want = ["127.0.0.1", "::1"]
+            if obj.get("trusted_proxies") != want:
+                obj["trusted_proxies"] = want
+                changed.append("trusted_proxies")
+        for value in obj.values():
+            walk(value)
+    elif isinstance(obj, list):
+        for value in obj:
+            walk(value)
+
+walk(doc)
+if changed:
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(doc, fh, indent=2)
+    print("[+] Gespeicherte Netzeinstellungen angepasst:", ", ".join(sorted(set(changed))))
+elif '"server_port"' not in json.dumps(doc):
+    print("[!] In .storage/http steht kein server_port. Inhalt zur Fehlersuche:")
+    print(json.dumps(doc, indent=2)[:1500])
+else:
+    print("[+] Gespeicherte Netzeinstellungen stimmen bereits (Port 8124).")
+PY
+fi
+
 if ! grep -q '^  server_port: 8124$' "$CONF/configuration.yaml"; then
   warn "In $CONF/configuration.yaml fehlt unter http: die Zeile 'server_port: 8124'."
   warn "Ohne sie kollidiert Home Assistant auf Port 8123 mit Caddy und die Oberfläche startet nicht."
@@ -119,8 +166,8 @@ for _ in $(seq 1 48); do
   sleep 5
 done
 if [[ "$ok" != "yes" ]]; then
-  warn "Home Assistant antwortet noch nicht. Letzte Fehler aus seinem Protokoll:"
-  grep -E 'ERROR|CRITICAL' "$CONF/home-assistant.log" 2>/dev/null | tail -n 12 || true
+  warn "Home Assistant antwortet noch nicht. Erste Fehler aus seinem Protokoll:"
+  grep -E 'ERROR|CRITICAL' "$CONF/home-assistant.log" 2>/dev/null | head -n 4 || true
   die "Start nicht bestätigt. Mehr: sudo ./install.sh diagnose homeassistant"
 fi
 log "Home Assistant antwortet."
