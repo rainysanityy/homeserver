@@ -37,6 +37,13 @@ log "Postgres: $PG_IMAGE"
 log "Valkey:   $VK_IMAGE"
 log "Immich:   $VERSION"
 
+# Verzeichnisse: PostgreSQL (ab Version 18) legt die Daten in einem Unterordner
+# des Einhängepunkts an und läuft als eigener Benutzer; der muss den
+# Einhängepunkt betreten dürfen. Mit 750 scheitert der Start ohne Meldung.
+install -d -o immich -g immich -m 750 "$DATA_DIR/immich" "$DATA_DIR/immich/library" \
+  "$DATA_DIR/immich/model-cache" "$DATA_DIR/immich/cache"
+install -d -o immich -g immich -m 755 "$DATA_DIR/immich/postgres"
+
 wait_user_bus immich
 if ! as_user immich podman secret exists immich-db-pw; then
   log "Datenbank-Passwort als Secret erzeugen ..."
@@ -51,7 +58,7 @@ Description=Immich Pod
 [Pod]
 PodName=immich
 PublishPort=127.0.0.1:2283:2283
-PodmanArgs=--add-host=immich-machine-learning:127.0.0.1
+PodmanArgs=--add-host=immich-machine-learning:127.0.0.1 --shm-size=128m
 
 [Install]
 WantedBy=default.target
@@ -120,6 +127,7 @@ After=immich-db.service immich-redis.service
 Pod=immich.pod
 Image=ghcr.io/immich-app/immich-server:$VERSION
 Volume=$DATA_DIR/immich/library:$DATA_TARGET:Z
+Volume=$DATA_DIR/immich/cache:/cache:Z
 Volume=/etc/localtime:/etc/localtime:ro
 Environment=TZ=$TIMEZONE
 Environment=DB_HOSTNAME=127.0.0.1
@@ -136,7 +144,21 @@ TimeoutStartSec=900
 EOF
 
 start_unit immich immich-pod.service
-as_user immich podman ps --pod || true
+
+log "Warte auf Datenbank und Server (bis zu 3 Minuten) ..."
+ok=no
+for _ in $(seq 1 36); do
+  if curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:2283/api/server/ping 2>/dev/null; then ok=yes; break; fi
+  sleep 5
+done
+as_user immich podman ps --pod --format '{{.Names}}\t{{.Status}}' || true
+if [[ "$ok" != "yes" ]]; then
+  warn "Immich antwortet noch nicht auf Port 2283. Meldungen der Container:"
+  journalctl --since "-4 min" --no-pager 2>/dev/null | grep -v 'Copying blob' \
+    | grep -i -E 'systemd-immich|immich-(db|server)|postgres|FATAL|denied' | tail -n 25 || true
+  die "Start nicht bestätigt. Die Meldungen oben zeigen meist die Ursache."
+fi
+log "Immich antwortet."
 
 warn "Sofort das Admin-Konto anlegen: https://${HOST_IMMICH:-fotos}.$DOMAIN"
 log "Findet die Bilderkennung keine Verbindung: in den Einstellungen http://127.0.0.1:3003 eintragen."

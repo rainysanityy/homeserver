@@ -53,6 +53,7 @@ restic backup /etc /root/oscap /root/luks-header "$SVC_HOME_BASE"/*/.config \\
   "$SVC_HOME_BASE"/*/.local/share/containers/storage/secrets "$DATA_DIR" \\
   --exclude "$DATA_DIR/immich/postgres" \\
   --exclude "$DATA_DIR/immich/model-cache" \\
+  --exclude "$DATA_DIR/immich/cache" \\
   --exclude "$DATA_DIR/jellyfin/cache"
 restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
 restic check

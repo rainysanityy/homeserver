@@ -43,7 +43,10 @@ mk jellyfin  "$DATA_DIR/jellyfin" "$DATA_DIR/jellyfin/config" "$DATA_DIR/jellyfi
 mk navidrome "$DATA_DIR/navidrome"
 mk dash      "$DATA_DIR/homarr"
 mk hass      "$DATA_DIR/homeassistant"
-mk immich    "$DATA_DIR/immich" "$DATA_DIR/immich/library" "$DATA_DIR/immich/postgres" "$DATA_DIR/immich/model-cache"
+mk immich    "$DATA_DIR/immich" "$DATA_DIR/immich/library" "$DATA_DIR/immich/model-cache" "$DATA_DIR/immich/cache"
+# PostgreSQL legt seine Daten in einem Unterordner an und muss den Einhängepunkt betreten dürfen.
+# Von außen bleibt er durch $DATA_DIR/immich (750) geschützt.
+install -d -o immich -g immich -m 755 "$DATA_DIR/immich/postgres"
 install -d -o root -g media -m 2770 "$MEDIA_DIR" "$MEDIA_DIR/filme" "$MEDIA_DIR/serien" "$MEDIA_DIR/musik"
 
 log "Auto-Update-Timer je Benutzer ..."
