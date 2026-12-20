@@ -30,12 +30,23 @@ if [[ "$DIRECT" != "no" ]]; then
   ip -4 -o addr show | grep -qw "$SERVER_IP" || die "SERVER_IP=$SERVER_IP ist auf diesem Server nicht konfiguriert (ip -4 addr)."
 fi
 
+# Ist Tailscale eingerichtet, lauscht Caddy zusätzlich auf dessen Adresse
+TS_IP=""
+if [[ "$DIRECT" != "no" ]] && command -v tailscale &>/dev/null; then
+  TS_IP="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
+fi
+BIND_IPS="${SERVER_IP:-}${TS_IP:+ $TS_IP}"
+
 direct_site() {
-  # direct_site <port>: Caddy lauscht auf SERVER_IP:port und reicht an 127.0.0.1:port weiter
-  local tls=""
-  [[ "$DIRECT" == "https" ]] && tls=$'\ttls internal\n'
-  printf '%s://%s:%s {\n\tbind %s\n%s\treverse_proxy 127.0.0.1:%s\n}\n' \
-    "$DIRECT" "$SERVER_IP" "$1" "$SERVER_IP" "$tls" "$1"
+  # direct_site <port>: Caddy lauscht auf SERVER_IP (und Tailscale-IP) und reicht an 127.0.0.1:port weiter
+  local addr tls=""
+  if [[ "$DIRECT" == "https" ]]; then
+    addr="https://$SERVER_IP:$1${TS_IP:+, https://$TS_IP:$1}"
+    tls=$'\ttls internal\n'
+  else
+    addr="http://:$1"
+  fi
+  printf '%s {\n\tbind %s\n%s\treverse_proxy 127.0.0.1:%s\n}\n' "$addr" "$BIND_IPS" "$tls" "$1"
 }
 
 log "Caddyfile schreiben ..."
@@ -77,6 +88,7 @@ AddCapability=NET_BIND_SERVICE
 
 [Service]
 Restart=always
+RestartSec=5
 MemoryMax=${MEM_CADDY:-512M}
 TimeoutStartSec=300
 
@@ -84,13 +96,21 @@ TimeoutStartSec=300
 WantedBy=default.target
 EOF
 
-# Firewall: direkte Ports nur aus dem Heimnetz (bzw. wieder schließen)
+# Firewall: direkte Ports nur aus dem Heimnetz und, falls eingerichtet, aus dem Tailnet
+has_tailnet=no
+firewall-cmd --permanent --get-zones | tr ' ' '\n' | grep -qx tailnet && has_tailnet=yes
 for p in "${DIRECT_LIST[@]}"; do
   rule="rule family=ipv4 source address=$LAN_CIDR port port=$p protocol=tcp accept"
   if [[ "$DIRECT" != "no" ]]; then
     firewall-cmd --permanent --zone=public --add-rich-rule="$rule" >/dev/null
+    if [[ "$has_tailnet" == "yes" && -n "$TS_IP" ]]; then
+      firewall-cmd --permanent --zone=tailnet --add-port="$p/tcp" >/dev/null
+    fi
   else
     firewall-cmd --permanent --zone=public --remove-rich-rule="$rule" >/dev/null 2>&1 || true
+    if [[ "$has_tailnet" == "yes" ]]; then
+      firewall-cmd --permanent --zone=tailnet --remove-port="$p/tcp" >/dev/null 2>&1 || true
+    fi
   fi
 done
 firewall-cmd --reload >/dev/null
@@ -98,12 +118,23 @@ firewall-cmd --reload >/dev/null
 start_unit proxy caddy.service
 
 if [[ "$DIRECT" != "no" ]]; then
+  show_urls() {
+    printf '    %-15s %s://%s:%s\n' \
+      Jellyfin "$DIRECT" "$1" 8096 Navidrome "$DIRECT" "$1" 4533 \
+      Dashboard "$DIRECT" "$1" 3000 Immich "$DIRECT" "$1" 2283 \
+      "Home Assistant" "$DIRECT" "$1" 8123
+  }
   log "Direkter Zugriff aus $LAN_CIDR ($DIRECT):"
-  printf '    %-15s %s://%s:%s\n' \
-    Jellyfin "$DIRECT" "$SERVER_IP" 8096 Navidrome "$DIRECT" "$SERVER_IP" 4533 \
-    Dashboard "$DIRECT" "$SERVER_IP" 3000 Immich "$DIRECT" "$SERVER_IP" 2283 \
-    "Home Assistant" "$DIRECT" "$SERVER_IP" 8123
-  [[ "$DIRECT" == "http" ]] && warn "http: Passwörter gehen unverschlüsselt durchs Heimnetz (Abweichung dokumentieren)."
+  show_urls "$SERVER_IP"
+  if [[ -n "$TS_IP" && "$has_tailnet" == "yes" ]]; then
+    log "Direkter Zugriff aus dem Tailnet:"
+    show_urls "$TS_IP"
+  elif [[ -n "$TS_IP" ]]; then
+    warn "Tailscale läuft, aber die Firewall-Zone tailnet fehlt: sudo ./install.sh tailscale"
+  else
+    log "Tailscale ist nicht verbunden; für Zugriff von dort: sudo ./install.sh tailscale, sudo tailscale up, dann dieses Skript erneut."
+  fi
+  [[ "$DIRECT" == "http" ]] && warn "http: im Heimnetz unverschlüsselt (Abweichung dokumentieren). Im Tailnet verschlüsselt Tailscale selbst."
 fi
 
 ca="$DATA_DIR/caddy/data/caddy/pki/authorities/local/root.crt"

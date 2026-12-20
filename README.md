@@ -121,6 +121,11 @@ zusätzlich auf der Server-IP und reicht an die Dienste weiter; die Firewall
 | Immich | `http://SERVER_IP:2283` |
 | Home Assistant | `http://SERVER_IP:8123` |
 
+Ist Tailscale eingerichtet und verbunden, gelten dieselben Ports auch über
+die Tailscale-IP des Servers (`tailscale ip -4`); die Firewall-Zone `tailnet`
+wird dafür geöffnet. Reihenfolge: `sudo ./install.sh tailscale`,
+`sudo tailscale up`, dann die beiden Skripte oben erneut.
+
 `http` funktioniert mit allen Apps, überträgt Passwörter aber unverschlüsselt
 im Heimnetz. `https` nutzt Caddys eigenes Zertifikat; Apps müssen ihm
 vertrauen oder selbst signierte Zertifikate zulassen.

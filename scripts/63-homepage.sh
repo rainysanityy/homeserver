@@ -28,6 +28,13 @@ EOF
   log "Start-Konfiguration $DATA_DIR/homepage/services.yaml angelegt."
 fi
 
+# Erlaubte Host-Namen: Name, Server-IP und (falls vorhanden) Tailscale-IP
+allowed="$fqdn,${SERVER_IP:-127.0.0.1}:3000"
+if command -v tailscale &>/dev/null; then
+  ts_ip="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
+  [[ -n "$ts_ip" ]] && allowed+=",$ts_ip:3000"
+fi
+
 write_as dash "$(quadlet_dir dash)/homepage.container" <<EOF
 [Unit]
 Description=Homepage Dashboard
@@ -37,7 +44,7 @@ Image=${HOMEPAGE_IMAGE:-ghcr.io/gethomepage/homepage:latest}
 AutoUpdate=registry
 PublishPort=127.0.0.1:3000:3000
 Volume=$DATA_DIR/homepage:/app/config:Z
-Environment=HOMEPAGE_ALLOWED_HOSTS=$fqdn,${SERVER_IP:-127.0.0.1}:3000
+Environment=HOMEPAGE_ALLOWED_HOSTS=$allowed
 NoNewPrivileges=true
 
 [Service]
