@@ -19,7 +19,7 @@ section "Letztes Backup"
 systemctl --no-pager --lines=3 status heimserver-backup.service 2>/dev/null || echo "nicht eingerichtet"
 
 section "Container"
-for u in proxy jellyfin navidrome dash immich; do
+for u in proxy jellyfin navidrome dash immich hass; do
   id "$u" &>/dev/null || continue
   [[ -S "/run/user/$(id -u "$u")/bus" ]] || { echo "$u: Benutzerinstanz läuft nicht"; continue; }
   echo "--- $u"
@@ -40,7 +40,7 @@ section "Fehlgeschlagene Anmeldungen (heute)"
 aureport -au --failed -ts today 2>/dev/null | tail -n 15 || true
 
 section "Verfügbare Image-Updates"
-for u in proxy jellyfin navidrome dash; do
+for u in proxy jellyfin navidrome dash hass; do
   id "$u" &>/dev/null || continue
   [[ -S "/run/user/$(id -u "$u")/bus" ]] || continue
   as_user "$u" podman auto-update --dry-run 2>/dev/null || true

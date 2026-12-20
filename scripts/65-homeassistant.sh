@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Home Assistant (Container-Variante, rootless, eigener Benutzer "hass").
+# Läuft im Host-Netz, damit Geräte im Heimnetz erreichbar sind, bindet die
+# Weboberfläche aber nur an 127.0.0.1:8123; nach außen geht alles über Caddy.
+# Hinweis: Die Container-Variante hat keinen Add-on-Store (kein Supervisor).
+source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
+require_root "$@"
+load_config
+require_user hass
+
+CONF="$DATA_DIR/homeassistant"
+fqdn="${HOST_HOMEASSISTANT:-haus}.$DOMAIN"
+install -d -o hass -g hass -m 750 "$CONF"
+
+# --- Grundkonfiguration (nur beim ersten Mal) ------------------------------
+if [[ ! -f "$CONF/configuration.yaml" ]]; then
+  write_as hass "$CONF/configuration.yaml" 640 <<'EOF'
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Weboberfläche nur lokal; Zugriff ausschließlich über den Reverse Proxy
+http:
+  server_host: 127.0.0.1
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 127.0.0.1
+    - ::1
+
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+EOF
+  echo "[]" | write_as hass "$CONF/automations.yaml" 640
+  : | write_as hass "$CONF/scripts.yaml" 640
+  : | write_as hass "$CONF/scenes.yaml" 640
+  install -d -o hass -g hass -m 750 "$CONF/themes"
+  log "Grundkonfiguration angelegt: $CONF/configuration.yaml"
+elif ! grep -q 'trusted_proxies' "$CONF/configuration.yaml"; then
+  warn "In $CONF/configuration.yaml fehlt der http-Abschnitt für den Proxy."
+  warn "Ohne ihn antwortet Home Assistant mit '400 Bad Request'. Ergänzen:"
+  cat >&2 <<'EOF'
+http:
+  server_host: 127.0.0.1
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 127.0.0.1
+    - ::1
+EOF
+fi
+
+# --- Optional: USB-Gerät (Zigbee-/Z-Wave-Stick) ----------------------------
+dev_line=""; grp_line=""
+if [[ -n "${HA_USB_DEVICE:-}" ]]; then
+  [[ -e "$HA_USB_DEVICE" ]] || die "HA_USB_DEVICE=$HA_USB_DEVICE existiert nicht (ls -l /dev/serial/by-id/)."
+  usermod -aG dialout hass
+  # SELinux: Container dürfen Geräte nur mit diesem Schalter benutzen
+  setsebool -P container_use_devices on
+  dev_line="AddDevice=$HA_USB_DEVICE"
+  grp_line="GroupAdd=keep-groups"
+  warn "USB-Gerät durchgereicht; SELinux-Schalter container_use_devices ist jetzt an (Abweichung dokumentieren)."
+  warn "Gruppenänderung greift erst nach: sudo loginctl terminate-user hass  (danach Skript erneut starten)"
+fi
+
+# --- Optional: Geräteerkennung im Heimnetz (mDNS, SSDP) --------------------
+if [[ "${HA_DISCOVERY:-no}" == "yes" ]]; then
+  for s in mdns ssdp; do
+    firewall-cmd --permanent --zone=public \
+      --add-rich-rule="rule family=ipv4 source address=$LAN_CIDR service name=$s accept" >/dev/null
+  done
+  firewall-cmd --reload >/dev/null
+  log "Firewall: mDNS und SSDP aus $LAN_CIDR erlaubt."
+fi
+
+write_as hass "$(quadlet_dir hass)/homeassistant.container" <<EOF
+[Unit]
+Description=Home Assistant
+
+[Container]
+Image=${HOMEASSISTANT_IMAGE:-ghcr.io/home-assistant/home-assistant:stable}
+AutoUpdate=registry
+Network=host
+Volume=$CONF:/config:Z
+Volume=/etc/localtime:/etc/localtime:ro
+Environment=TZ=$TIMEZONE
+NoNewPrivileges=true
+$dev_line
+$grp_line
+
+[Service]
+Restart=always
+MemoryMax=${MEM_HOMEASSISTANT:-2G}
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target
+EOF
+
+start_unit hass homeassistant.service
+warn "Sofort das Besitzer-Konto anlegen: https://$fqdn"
+log "In den Benutzereinstellungen die Zwei-Faktor-Anmeldung (TOTP) einschalten."
+log "Updates: Home Assistant hat monatlich Änderungen; für kontrollierte Sprünge HOMEASSISTANT_IMAGE auf eine feste Version setzen."

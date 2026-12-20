@@ -20,6 +20,10 @@ if [[ ! -f "$DATA_DIR/homepage/services.yaml" ]]; then
     - Immich:
         href: https://${HOST_IMMICH:-fotos}.$DOMAIN
         description: Fotos und Videos
+- Zuhause:
+    - Home Assistant:
+        href: https://${HOST_HOMEASSISTANT:-haus}.$DOMAIN
+        description: Smart Home
 EOF
   log "Start-Konfiguration $DATA_DIR/homepage/services.yaml angelegt."
 fi

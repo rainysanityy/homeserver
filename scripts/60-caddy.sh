@@ -32,6 +32,7 @@ EOF
   site "${HOST_NAVIDROME:-musik}" 4533
   site "${HOST_HOMEPAGE:-start}" 3000
   site "${HOST_IMMICH:-fotos}" 2283
+  site "${HOST_HOMEASSISTANT:-haus}" 8123
 } | write_as proxy "$DATA_DIR/caddy/Caddyfile" 640
 
 write_as proxy "$(quadlet_dir proxy)/caddy.container" <<EOF

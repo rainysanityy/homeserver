@@ -1,7 +1,7 @@
 # Heimserver mit AlmaLinux 10, gehärtet nach BSI IT-Grundschutz
 
 Skripte zur Einrichtung eines Heimservers mit rootless Podman (Quadlets) für
-Jellyfin, Navidrome, Homepage und Immich. Die Härtung orientiert sich an den
+Jellyfin, Navidrome, Homepage, Immich und Home Assistant. Die Härtung orientiert sich an den
 Bausteinen SYS.1.1, SYS.1.3 und SYS.1.6.
 
 > **Stand:** Die Skripte sind auf Syntax geprüft (bash -n, shellcheck), aber
@@ -39,8 +39,9 @@ nano config.env                      # IP, Netz, Admin-Name, Namen der Dienste
 | 7 | `sudo ./install.sh media /dev/sdX` | externe SSD: Notfall-Passphrase vergeben, Neustart testen |
 | 8 | `sudo ./install.sh services` | Admin-Konten in Jellyfin und Navidrome anlegen |
 | 9 | `sudo ./install.sh immich` | Admin-Konto in Immich anlegen |
-| 10 | `sudo ./install.sh backup` | restic-Passwort extern sichern, Restore üben |
-| 11 | `sudo ./install.sh status` | regelmäßig wiederholen |
+| 10 | `sudo ./install.sh homeassistant` | Besitzer-Konto anlegen, 2FA einschalten |
+| 11 | `sudo ./install.sh backup` | restic-Passwort extern sichern, Restore üben |
+| 12 | `sudo ./install.sh status` | regelmäßig wiederholen |
 
 Optional: `sudo ./install.sh tailscale` für den Zugriff von unterwegs.
 
@@ -59,6 +60,7 @@ Optional: `sudo ./install.sh tailscale` für den Zugriff von unterwegs.
 | `60-caddy.sh` | Reverse Proxy mit eigener Zertifizierungsstelle |
 | `61-jellyfin.sh`, `62-navidrome.sh`, `63-homepage.sh` | je ein Quadlet |
 | `64-immich.sh` | Pod mit Server, ML, Valkey, PostgreSQL; Passwort als Secret |
+| `65-homeassistant.sh` | Home Assistant (Container-Variante), Weboberfläche nur auf 127.0.0.1, optional USB-Stick und Geräteerkennung |
 | `70-backup.sh` | restic, täglicher Timer, Datenbank-Dump |
 | `80-tailscale.sh` | optional, eigene Firewall-Zone nur für HTTPS |
 | `90-check.sh` | Statusübersicht |
@@ -85,6 +87,21 @@ Platten mit `sudo ./install.sh media` (ohne Gerät) auflisten.
 Hat das BSI-Profil das Kernel-Modul `usb-storage` gesperrt, bricht
 `55-media-ssd.sh` mit einem Hinweis ab; die Regel muss dann entfernt und als
 Abweichung dokumentiert werden.
+
+## Home Assistant
+
+- Es läuft die Container-Variante: ohne Supervisor und ohne Add-on-Store.
+  Zusatzdienste (Mosquitto, Zigbee2MQTT) wären eigene Container.
+- Der Container nutzt das Host-Netz, damit er Geräte im Heimnetz erreicht.
+  Die Weboberfläche lauscht trotzdem nur auf 127.0.0.1:8123.
+- `HA_DISCOVERY="yes"` erlaubt mDNS und SSDP aus dem Heimnetz in der Firewall,
+  damit Geräte automatisch gefunden werden.
+- `HA_USB_DEVICE` reicht einen Zigbee- oder Z-Wave-Stick durch. Dafür wird der
+  SELinux-Schalter `container_use_devices` eingeschaltet; das ist eine
+  Abweichung von der Härtung und gehört dokumentiert.
+- Der Name (Standard `haus.home.arpa`) muss wie die anderen auf die Server-IP
+  zeigen. Eine schon vorhandene `services.yaml` des Dashboards wird nicht
+  überschrieben; die Kachel dort von Hand ergänzen.
 
 ## Sicherheitsnetze
 
