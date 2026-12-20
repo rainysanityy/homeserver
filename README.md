@@ -23,7 +23,7 @@ Eine Vorlage für die automatische Installation liegt unter
 
 ```bash
 sudo dnf install -y git
-git clone <dieses Repo> && cd heimserver-almalinux
+git clone https://github.com/rainysanityy/homeserver.git && cd homeserver
 cp config.env.example config.env
 nano config.env                      # IP, Netz, Admin-Name, Namen der Dienste
 ```
