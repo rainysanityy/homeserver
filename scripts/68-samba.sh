@@ -30,6 +30,9 @@ if grep -qE "^media[[:space:]]" /etc/crypttab 2>/dev/null && ! mountpoint -q "$M
 fi
 usermod -aG media "$ADMIN_USER"
 
+# Rechte vereinheitlichen, damit über die Freigabe auch gelöscht werden kann
+bash "$REPO_DIR/scripts/56-media-perms.sh"
+
 log "Samba installieren ..."
 dnf -y install samba >/dev/null
 

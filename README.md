@@ -66,6 +66,7 @@ frühestens nach Schritt 5).
 | `64-immich.sh` | Pod mit Server, ML, Valkey, PostgreSQL; Passwort als Secret |
 | `65-homeassistant.sh` | Home Assistant (Container-Variante), Weboberfläche nur auf 127.0.0.1, optional USB-Stick und Geräteerkennung |
 | `67-hardening-ui.sh` | Härtungsübersicht: Weboberfläche im Stil der Admin-Werkbank, Status-Sammler und Aktions-Dienst auf dem Host |
+| `56-media-perms.sh` | Rechte der Medienordner reparieren und per Standard-ACL für neue Dateien festlegen |
 | `68-samba.sh` | optional: Medienordner als SMB-Freigabe; nur SMB3 verschlüsselt, ein Benutzer, nur Heimnetz |
 | `70-backup.sh` | restic, täglicher Timer, Datenbank-Dump |
 | `80-tailscale.sh` | optional, eigene Firewall-Zone nur für HTTPS |
