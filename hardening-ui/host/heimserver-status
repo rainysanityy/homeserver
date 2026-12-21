@@ -255,6 +255,10 @@ def check_network(r):
                   'DIRECT_PORTS="https" oder "no" in config.env, dann sudo scripts/60-caddy.sh')
     except OSError:
         pass
+    if unit_active("smb"):
+        r.add(s, "samba", "Keine Dateifreigabe im Netz", "warn", "SMB-Freigabe ist eingeschaltet (Port 445)",
+              "SYS.1.1.A6", "Ein weiterer Netzdienst; dazu ist der SELinux-Schalter samba_export_all_rw gesetzt.",
+              "sudo scripts/68-samba.sh --remove")
     if unit_enabled("cockpit.socket"):
         r.add(s, "cockpit", "Keine zusätzliche Web-Verwaltung", "warn", "Cockpit ist eingeschaltet (Port 9090)",
               "SYS.1.1.A6", "Ein weiterer Dienst mit Verwaltungsrechten vergrößert die Angriffsfläche.",

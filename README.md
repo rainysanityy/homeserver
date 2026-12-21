@@ -66,6 +66,7 @@ frühestens nach Schritt 5).
 | `64-immich.sh` | Pod mit Server, ML, Valkey, PostgreSQL; Passwort als Secret |
 | `65-homeassistant.sh` | Home Assistant (Container-Variante), Weboberfläche nur auf 127.0.0.1, optional USB-Stick und Geräteerkennung |
 | `67-hardening-ui.sh` | Härtungsübersicht: Weboberfläche im Stil der Admin-Werkbank, Status-Sammler und Aktions-Dienst auf dem Host |
+| `68-samba.sh` | optional: Medienordner als SMB-Freigabe; nur SMB3 verschlüsselt, ein Benutzer, nur Heimnetz |
 | `70-backup.sh` | restic, täglicher Timer, Datenbank-Dump |
 | `80-tailscale.sh` | optional, eigene Firewall-Zone nur für HTTPS |
 | `90-check.sh` | Statusübersicht |
@@ -174,6 +175,19 @@ Vorschaubilder und die Datenbank von Immich auf der Medien-SSD.
 den Pod beim Start warten, bis die SSD eingehängt ist. Danach
 `sudo ./install.sh backup` erneut ausführen, damit das Backup den neuen Ort
 kennt.
+
+## Medienordner im Netzwerk
+
+Zwei Wege, Dateien nach `/srv/media/{filme,serien,musik}` zu legen:
+
+- **SFTP, ohne zusätzlichen Dienst:** im Dateimanager
+  `sftp://<admin>@SERVER_IP/srv/media` öffnen. Läuft über den vorhandenen
+  SSH-Zugang mit Schlüssel.
+- **SMB-Freigabe:** `sudo ./install.sh share` richtet Samba ein
+  (`smb://SERVER_IP/medien`). Nur SMB3 mit Verschlüsselung und Signatur, kein
+  Gastzugang, ein Benutzer mit eigenem Kennwort, Port 445 nur aus dem
+  Heimnetz. Dafür wird der SELinux-Schalter `samba_export_all_rw` gesetzt;
+  das ist eine Abweichung. Abschalten: `sudo scripts/68-samba.sh --remove`.
 
 ## Sicherheitsnetze
 

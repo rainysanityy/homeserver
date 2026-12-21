@@ -14,6 +14,7 @@
 #   sudo ./install.sh immich     Immich
 #   sudo ./install.sh homeassistant   Home Assistant (legt Benutzer an, ergänzt den Proxy)
 #   sudo ./install.sh gui        Härtungsübersicht (Weboberfläche)
+#   sudo ./install.sh share      optional: Medienordner als Netzlaufwerk (SMB, nur Heimnetz)
 #   sudo ./install.sh backup     restic-Backup
 #   sudo ./install.sh tailscale  optional: Tailscale
 #   sudo ./install.sh status     Statusübersicht
@@ -36,9 +37,10 @@ case "${1:-}" in
   immich)    run 64-immich.sh ;;
   homeassistant) run 50-podman-users.sh; run 60-caddy.sh; run 65-homeassistant.sh ;;
   gui)       run 50-podman-users.sh; run 60-caddy.sh; run 67-hardening-ui.sh ;;
+  share)     run 68-samba.sh "${2:-}" ;;
   backup)    run 70-backup.sh ;;
   tailscale) run 80-tailscale.sh ;;
   status)    run 90-check.sh ;;
   diagnose)  run 91-diagnose.sh "${2:-}" ;;
-  *)         sed -n '2,22p' "$0"; exit 1 ;;
+  *)         sed -n '2,23p' "$0"; exit 1 ;;
 esac
