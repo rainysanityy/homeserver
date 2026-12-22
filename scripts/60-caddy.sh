@@ -20,7 +20,7 @@ EOF
 #   http  = unverschlüsselt im Heimnetz (funktioniert mit allen Apps)
 #   https = verschlüsselt mit Caddys eigenem Zertifikat (Apps müssen ihm vertrauen)
 DIRECT="${DIRECT_PORTS:-no}"
-DIRECT_LIST=(8096 4533 7575 2283 8123 8850)
+DIRECT_LIST=(8096 4533 7575 2283 8123 8850 3010)
 OLD_PORTS=(3000)   # früheres Dashboard; Freigabe wird entfernt
 case "$DIRECT" in
   no|http|https) ;;
@@ -71,6 +71,7 @@ EOF
   site "${HOST_IMMICH:-fotos}" 2283
   site "${HOST_HOMEASSISTANT:-haus}" "$HA_INTERNAL_PORT"
   site "${HOST_HARDENING:-haertung}" 8850
+  site "${HOST_JELLYSTAT:-statistik}" 3010
   if [[ "$DIRECT" != "no" ]]; then
     for p in "${DIRECT_LIST[@]}"; do
       # Home Assistant lauscht intern auf einem eigenen Port; nach außen bleibt es 8123
@@ -133,7 +134,7 @@ if [[ "$DIRECT" != "no" ]]; then
     printf '    %-15s %s://%s:%s\n' \
       Jellyfin "$DIRECT" "$1" 8096 Navidrome "$DIRECT" "$1" 4533 \
       Dashboard "$DIRECT" "$1" 7575 Immich "$DIRECT" "$1" 2283 \
-      "Home Assistant" "$DIRECT" "$1" 8123 Härtung "$DIRECT" "$1" 8850
+      "Home Assistant" "$DIRECT" "$1" 8123 Härtung "$DIRECT" "$1" 8850 Jellystat "$DIRECT" "$1" 3010
   }
   log "Direkter Zugriff aus $LAN_CIDR ($DIRECT):"
   show_urls "$SERVER_IP"

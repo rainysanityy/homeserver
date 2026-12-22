@@ -4,7 +4,7 @@ source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
 require_root "$@"
 load_config
 
-USERS=(proxy jellyfin navidrome dash immich hass hui)
+USERS=(proxy jellyfin navidrome dash immich hass hui jstat)
 
 if findmnt -n -o OPTIONS --target "$SVC_HOME_BASE" 2>/dev/null | grep -qw noexec; then
   die "$SVC_HOME_BASE liegt auf einem noexec-Dateisystem; Podman kann dort keine Container starten."

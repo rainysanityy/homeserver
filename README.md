@@ -65,6 +65,7 @@ frühestens nach Schritt 5).
 | `63-homarr.sh` | Dashboard Homarr; Schlüssel als Secret, ohne Container-Socket; entfernt das frühere Homepage |
 | `64-immich.sh` | Pod mit Server, ML, Valkey, PostgreSQL; Passwort als Secret |
 | `65-homeassistant.sh` | Home Assistant (Container-Variante), Weboberfläche nur auf 127.0.0.1, optional USB-Stick und Geräteerkennung |
+| `66-jellystat.sh` | Jellystat mit eigener PostgreSQL im Pod; Kennwort und JWT-Schlüssel als Secrets |
 | `67-hardening-ui.sh` | Härtungsübersicht: Weboberfläche im Stil der Admin-Werkbank, Status-Sammler und Aktions-Dienst auf dem Host |
 | `56-media-perms.sh` | Rechte der Medienordner reparieren und per Standard-ACL für neue Dateien festlegen |
 | `68-samba.sh` | optional: Medienordner als SMB-Freigabe; nur SMB3 verschlüsselt, ein Benutzer, nur Heimnetz |
@@ -126,6 +127,7 @@ ausführen.
 | Immich | `http://SERVER_IP:2283` |
 | Home Assistant | `http://SERVER_IP:8123` |
 | Härtungsübersicht | `http://SERVER_IP:8850` |
+| Jellystat | `http://SERVER_IP:3010` |
 
 Ist Tailscale eingerichtet und verbunden, gelten dieselben Ports auch über
 die Tailscale-IP des Servers (`tailscale ip -4`); die Firewall-Zone `tailnet`
@@ -189,6 +191,15 @@ Zwei Wege, Dateien nach `/srv/media/{filme,serien,musik}` zu legen:
   Gastzugang, ein Benutzer mit eigenem Kennwort, Port 445 nur aus dem
   Heimnetz. Dafür wird der SELinux-Schalter `samba_export_all_rw` gesetzt;
   das ist eine Abweichung. Abschalten: `sudo scripts/68-samba.sh --remove`.
+
+## Jellystat
+
+`sudo ./install.sh jellystat` richtet Jellystat mit eigener Datenbank ein
+(Name `statistik.home.arpa`, Port 3010). In der Einrichtung wird Jellyfin
+über `http://host.containers.internal:8096` angebunden (nicht über die
+Server-IP) und braucht einen API-Schlüssel aus der Jellyfin-Verwaltung.
+Die PostgreSQL-Hauptversion ist festgehalten; ein Sprung braucht eine
+Migration. Das Backup sichert einen Dump der Datenbank.
 
 ## Sicherheitsnetze
 

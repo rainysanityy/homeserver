@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sammelt alles, was zur Fehlersuche bei einem Dienst nötig ist. Ändert nichts.
 #   sudo scripts/91-diagnose.sh homeassistant
-#   Dienste: caddy jellyfin navidrome homarr immich homeassistant gui
+#   Dienste: caddy jellyfin navidrome homarr immich homeassistant gui jellystat
 source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
 require_root "$@"
 load_config
@@ -14,6 +14,7 @@ case "${1:-}" in
   immich)        user=immich;    unit=immich-pod.service;     port=2283; pat='immich' ;;
   homeassistant) user=hass;      unit=homeassistant.service;  port=8123; lport=8124; pat='homeassistant' ;;
   gui)           user=hui;       unit=hardening-ui.service;   port=8850; pat='hardening-ui' ;;
+  jellystat)     user=jstat;     unit=jellystat-pod.service;  port=3010; pat='jellystat' ;;
   *) sed -n '2,4p' "$0"; exit 1 ;;
 esac
 
@@ -73,6 +74,7 @@ case "$user" in
   proxy) d="$DATA_DIR/caddy" ;;
   hui) d="$DATA_DIR/hardening-ui" ;;
   immich) d="$IMMICH_DIR" ;;
+  jstat) d="$DATA_DIR/jellystat" ;;
   *) d="$DATA_DIR/$user" ;;
 esac
 ls -laZ "$d" 2>&1 | head -n 15 || true

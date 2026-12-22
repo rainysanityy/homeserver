@@ -62,7 +62,7 @@ fi
 log "Die Kacheln legst du in Homarr selbst an. Adressen der Dienste:"
 for pair in "Jellyfin:${HOST_JELLYFIN:-jellyfin}:8096" "Navidrome:${HOST_NAVIDROME:-musik}:4533" \
             "Immich:${HOST_IMMICH:-fotos}:2283" "Home Assistant:${HOST_HOMEASSISTANT:-haus}:8123" \
-            "Härtung:${HOST_HARDENING:-haertung}:8850"; do
+            "Härtung:${HOST_HARDENING:-haertung}:8850" "Jellystat:${HOST_JELLYSTAT:-statistik}:3010"; do
   IFS=: read -r name host port <<<"$pair"
   if [[ "${DIRECT_PORTS:-no}" != "no" ]]; then
     printf '    %-15s %s://%s:%s\n' "$name" "$DIRECT_PORTS" "${SERVER_IP:-<server-ip>}" "$port"

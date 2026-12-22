@@ -26,6 +26,7 @@ SERVICES = [
     ("immich", "immich-pod.service", "immich.pod", "Immich", 2283),
     ("hass", "homeassistant.service", "homeassistant.container", "Home Assistant", 8123),
     ("hui", "hardening-ui.service", "hardening-ui.container", "Härtungsübersicht", 8850),
+    ("jstat", "jellystat-pod.service", "jellystat.pod", "Jellystat", 3010),
 ]
 
 

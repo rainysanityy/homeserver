@@ -49,6 +49,17 @@ if id immich &>/dev/null; then
   fi
 fi
 
+# Jellystat-Datenbank sichern, falls der Container läuft
+if id jstat &>/dev/null; then
+  uid="\$(id -u jstat)"
+  if runuser -u jstat -- env XDG_RUNTIME_DIR=/run/user/\$uid podman container exists systemd-jellystat-db 2>/dev/null; then
+    runuser -u jstat -- env XDG_RUNTIME_DIR=/run/user/\$uid \\
+      podman exec systemd-jellystat-db pg_dumpall --clean --if-exists -U postgres \\
+      | gzip > "$DATA_DIR/jellystat/db-dump.sql.gz.tmp"
+    mv "$DATA_DIR/jellystat/db-dump.sql.gz.tmp" "$DATA_DIR/jellystat/db-dump.sql.gz"
+  fi
+fi
+
 # Immich kann außerhalb von $DATA_DIR liegen (z. B. auf der Medien-SSD)
 extra=()
 [[ -d "$IMMICH_DIR/library" ]] && extra+=("$IMMICH_DIR/library")
@@ -59,6 +70,7 @@ restic backup /etc /root/oscap /root/luks-header "$SVC_HOME_BASE"/*/.config \\
   --exclude "$IMMICH_DIR/postgres" \\
   --exclude "$IMMICH_DIR/model-cache" \\
   --exclude "$IMMICH_DIR/cache" \\
+  --exclude "$DATA_DIR/jellystat/postgres" \\
   --exclude "$DATA_DIR/jellyfin/cache"
 restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
 restic check
